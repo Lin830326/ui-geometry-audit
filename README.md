@@ -1,85 +1,167 @@
-# ui-geometry-audit
+<div align="center">
 
-**不看畫面截圖，也能抓出排版爆版、按鈕被蓋住、空殼按鈕與暗色模式破圖的無頭 UI 幾何審查工具。**
+<h1>ui-geometry-audit</h1>
 
-零外部 npm 依賴，直接使用 **Node >= 24**（內建 `WebSocket`、`fetch`）+ 本機 Chrome/Edge CDP 進行檢查。支援 **Antigravity (AGY)**、**Claude Code** 與 **OpenAI Codex**，並推薦搭配 **`/graphify`** 做「靜態程式碼圖譜 + 執行期無頭實測」雙層驗收。
+<p><b>Zero-dependency headless UI geometry, hit-test, and control-wiring audit for AI coding agents.</b></p>
 
----
+<div align="center">
+<details><summary><b>Read this in other languages</b></summary>
 
-## 解決什麼問題？
+<a href="README.md">English</a> | <a href="docs/translations/README.zh-TW.md">繁體中文</a>
 
-AI 改完前端常出現「單元測試全過、自己覺得煮好了，人一打開瀏覽器卻發現缺東缺西」的狀況。這個工具用**數學座標、計算樣式與瀏覽器 CDP 遙測**替 AI 把最後一關補起來，共檢查 12 條 UI/UX 不變數：
+</details>
+</div>
 
-1. **`no_horizontal_overflow`**：桌機（`1280x800`）與手機（`390x844`）都不出現水平捲動溢出。
-2. **`header_no_collision`**：`<header>` 麵包屑與右側工具列不會互相擠壓重疊。
-3. **`breadcrumb_readable`**：可見麵包屑文字完整且寬度 `>= 12px`（不會被縮成 `0px`）。
-4. **`no_control_wrap`**：`<select>` 控制項不垂直換行爆高（`height <= 44px`）。
-5. **`dark_date_input_scheme`**：暗色模式下 `input[type="date"]` 的 `color-scheme` 含 `dark`，避免原生月曆圖示黑底看不見。
-6. **`sparse_bar_not_oversized`**：Recharts 單筆稀疏資料的長條不撐爆版面（寬度 `<= 45%`）。
-7. **`no_broken_images`**：可見 `<img>` 皆成功載入（`naturalWidth > 0`）。
-8. **`no_raw_i18n_keys`**：畫面沒有漏出未翻譯的 i18n key。
-9. **`zero_runtime_errors`**：零 `console.error`、零未捕捉例外、零非預期 HTTP `>= 400`。
-10. **`disabled_button_hint`**：停用中的按鈕須附 `title` / `aria-label` / `aria-describedby` 說明原因（`--strict` 下視為錯誤）。
-11. **`button_not_occluded`**：用 `document.elementFromPoint(cx, cy)` 實測每個啟用按鈕／連結中心點，抓出被透明遮罩、sticky header 或兄弟元素蓋住的元件。
-12. **`no_dead_controls`**：檢查可見啟用按鈕／連結是否有真正接線（有效 `href`、表單 `submit`/`reset`、ARIA 控制屬性、React `__reactProps$` 事件或 CDP `DOMDebugger.getEventListeners` 原生監聽）。
+<p>
+  <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node-%3E%3D24-339933?logo=node.js&logoColor=white" alt="Node >= 24"/></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-blue" alt="License: Apache-2.0"/></a>
+  <a href="LICENSE-MIT"><img src="https://img.shields.io/badge/License-MIT-green" alt="License: MIT"/></a>
+  <a href="skills/ui-geometry-audit/SKILL.md"><img src="https://img.shields.io/badge/Deps-0%20npm-0b7285" alt="Zero Dependencies"/></a>
+  <a href="https://github.com/Graphify-Labs/graphify"><img src="https://img.shields.io/badge/Pairs%20with-%2Fgraphify-118d4f" alt="Pairs with /graphify"/></a>
+</p>
 
----
+<p><b>Screenshot-free UI/UX verification for agents and humans.</b><br/>
+Turn rendered DOM coordinates, CSS computed styles, <code>elementFromPoint</code> hit-testing, and CDP event-listener telemetry into an automated PASS/FAIL gate before your coding agent says "it looks good."</p>
 
-## 推薦搭配：`/graphify`（雙層無截圖驗收）
-
-`ui-geometry-audit` 可獨立運作；若專案同時使用 [`graphify`](https://github.com/safishamsi/graphify)，建議組成前後端雙層審查流程：
-
-1. **靜態電路圖（`/graphify . --directed`）**：先從有向知識圖譜追蹤 UI 元件 → API helper → 後端 controller 路由與跨模組事件流，確保沒有斷鏈或孤兒端點。
-2. **動態通電實測（`ui-audit.mjs --strict`）**：啟動本機前端，檢查實際 DOM 幾何座標、暗色反差、`button_not_occluded` 與 `no_dead_controls`。
+</div>
 
 ---
 
-## 安裝方式（AGY / Claude Code / Codex）
+Run `ui-geometry-audit` against your local dev or production build and it inspects the real rendered browser DOM across desktop, mobile, dark mode, and light mode — catching layout bugs **without passing screenshots through a vision loop**.
 
-### 方式 A：使用 `skills` CLI（Claude Code / Codex / 多數支援 Agent Skills 的工具）
+- **Zero npm dependencies, fully local.** Uses Node >= 24's built-in `WebSocket` and `fetch` over Chrome DevTools Protocol (CDP) against your existing Chrome or Edge binary. Nothing is uploaded, and no Playwright/Puppeteer install is required.
+- **Physical geometry, not guesswork.** Measures `scrollWidth` overflow, header child collision, wrapped selects, dark-mode `input[type="date"]` color-scheme, Recharts sparse bar sizing, and unresolved i18n keys mathematically.
+- **Live occlusion & dead-button probing.** Hit-tests every visible enabled control with `document.elementFromPoint(cx, cy)` and checks React `__reactProps$` handlers + CDP `DOMDebugger.getEventListeners` so "cooked but unplated" dead buttons fail CI instead of reaching users.
+
+> [!NOTE]
+> **Best paired with [`/graphify`](https://github.com/Graphify-Labs/graphify):** Use `/graphify . --directed` to inspect static wiring (button handlers &rarr; API helpers &rarr; backend routes), and run `ui-geometry-audit --strict` to verify live rendered physics and clickability. Together they give coding agents full static + runtime UI confidence without screenshots. *(This is an independent community-built tool, not affiliated with or endorsed by Graphify Labs.)*
+
+---
+
+## Get started (30 seconds)
+
+Needs **Node >= 24** and local **Google Chrome** or **Microsoft Edge**.
+
+### Install as a Skill or Plugin
 
 ```bash
+# Claude Code / OpenAI Codex (via Skills CLI)
 npx skills add Lin830326/ui-geometry-audit
 ```
 
-### 方式 B：手動安裝到各家設定目錄
+Or install manually from git:
 
 ```bash
 git clone https://github.com/Lin830326/ui-geometry-audit.git
 ```
 
-- **Antigravity (AGY) Plugin**：將整個 repo clone 到 `~/.gemini/config/plugins/ui-geometry-audit`（或只把 `skills/ui-geometry-audit` 放進 `~/.gemini/config/skills/ui-geometry-audit`）。
-- **Claude Code**：可安裝為 plugin（讀取 `.claude-plugin/plugin.json`），或將 `skills/ui-geometry-audit` 複製／連結到 `~/.claude/skills/ui-geometry-audit`。
-- **OpenAI Codex**：將 `skills/ui-geometry-audit` 複製／連結到 `~/.codex/skills/ui-geometry-audit`。
+- **Antigravity (AGY) Plugin**: clone into `~/.gemini/config/plugins/ui-geometry-audit` (or copy `skills/ui-geometry-audit` into `~/.gemini/config/skills/ui-geometry-audit`).
+- **Claude Code**: install from `.claude-plugin/plugin.json` or copy `skills/ui-geometry-audit` into `~/.claude/skills/ui-geometry-audit`.
+- **OpenAI Codex**: copy `skills/ui-geometry-audit` into `~/.codex/skills/ui-geometry-audit`.
 
----
+### Run against any web app
 
-## 直接從 CLI 執行
-
-先啟動你的本機網頁服務（例如 `http://127.0.0.1:3000`），再用 Node 24+ 執行：
+Start your frontend server (for example `http://127.0.0.1:3000`), then run:
 
 ```bash
-# 基本嚴格檢查（預設 1280x800 dark/light + 390x844 dark）
 node skills/ui-geometry-audit/scripts/ui-audit.mjs \
   --url http://127.0.0.1:3000 \
   --routes "/,/dashboard,/settings" \
   --strict
-
-# 需要表單登入＋輸出 JSON 供 AI 自動修正迴圈讀取
-node skills/ui-geometry-audit/scripts/ui-audit.mjs \
-  --url http://127.0.0.1:3000 \
-  --login-path /sign-in \
-  --email user@example.com \
-  --password secret \
-  --routes "/,/orders,/settings" \
-  --strict --json
 ```
 
-### 常用參數
+**One script, three coding agents, any OS.** Works with Antigravity, Claude Code, and OpenAI Codex on Windows, macOS, and Linux.
 
-- `--themes auto|dark,light`：控制要測的佈景主題。
-- `--viewports 1280x800,390x844`：自訂視窗寬高列表。
-- `--all-combinations`：測試所有 viewport × theme 組合。
-- `--ignore-http <csv>`：忽略特定第三方請求的 HTTP 錯誤字樣。
-- `--wait-ms <ms>`：頁面載入後等待穩定時間（預設 `400` ms）。
-- 環境變數：`UI_AUDIT_CHROME_BIN`（自訂 Chrome/Edge 執行檔路徑）、`UI_AUDIT_EMAIL` / `UI_AUDIT_PASSWORD`。
+---
+
+## See it in action
+
+Running with `--strict --json` produces structured, deterministic telemetry your agent can fix in one closed loop:
+
+```text
+$ node skills/ui-geometry-audit/scripts/ui-audit.mjs \
+    --url http://127.0.0.1:3000 \
+    --routes "/,/orders,/settings" \
+    --strict --json
+
+ui-audit: ERR 1280x800 dark /orders [button_not_occluded] Occluded control "Confirm" at (412,188) hit by <div.sticky-backdrop>
+ui-audit: ERR 1280x800 dark /orders [no_dead_controls] Unwired control <button> "Export CSV" has no href, form submit, ARIA control, React handler, or DOM click listener
+ui-audit: ERR 390x844 dark /settings [no_horizontal_overflow] documentElement.scrollWidth=442 > innerWidth=390
+ui-audit: FAIL (9 checks, 3 errors, 0 warnings)
+```
+
+Once every invariant clears across `1280x800 dark`, `1280x800 light`, and `390x844 dark`:
+
+```text
+ui-audit: PASS (9 checks, 0 errors, 0 warnings)
+```
+
+---
+
+## What it checks
+
+12 invariants enforced directly inside real Chromium via CDP:
+
+| Rule | Severity | What it catches |
+|---|---|---|
+| **`no_horizontal_overflow`** | `error` | Page horizontal scroll (`documentElement.scrollWidth > innerWidth + 1`) on desktop & `390x844` mobile |
+| **`header_no_collision`** | `error` | Overlapping direct children inside `<header>` (e.g., breadcrumb `<ol>` colliding with right toolbar) |
+| **`breadcrumb_readable`** | `error` | Crushed (`width < 12px`) or empty visible breadcrumb items |
+| **`no_control_wrap`** | `error` | `<select>` controls wrapping onto multiple lines (`height > 44px`) |
+| **`dark_date_input_scheme`** | `error` | Native `input[type="date"]` missing dark `color-scheme` in dark mode (invisible picker icon) |
+| **`sparse_bar_not_oversized`** | `error` | Recharts `<Bar>` bars exceeding `45%` of SVG width on single-row datasets |
+| **`no_broken_images`** | `error` | Visible `<img>` elements with `naturalWidth === 0` |
+| **`no_raw_i18n_keys`** | `error` | Unresolved multi-segment i18n keys leaked into visible text |
+| **`zero_runtime_errors`** | `error` | `console.error`, uncaught exceptions, and unexpected HTTP `>= 400` network responses |
+| **`disabled_button_hint`** | `warning` *(error with `--strict`)* | Disabled buttons inside `<main>` (excluding pagination) lacking `title`, `aria-label`, or `aria-describedby` |
+| **`button_not_occluded`** | `error` | Visible enabled controls covered at their center `(cx, cy)` by overlays, sticky headers, or siblings via `document.elementFromPoint` |
+| **`no_dead_controls`** | `error` | Visible enabled `<button>` / `<a>` without valid `href`, form `submit`/`reset`, interactive ARIA attributes, React `__reactProps$` handlers, or CDP DOM listeners |
+
+---
+
+## When to reach for `ui-geometry-audit`
+
+| Situation | How to use it |
+|---|---|
+| Refactoring headers, sidebars, breadcrumbs, or tables | Run `--routes "..." --strict` across desktop & `390x844` mobile |
+| Dark/light theme overhaul or adding date/chart widgets | Audit `--themes dark,light` against 1-row sparse & long-UUID fixtures |
+| Suspect "dead" buttons or hidden overlay blockers | Let `button_not_occluded` + `no_dead_controls` probe every visible control |
+| End-to-end UI + API sanity check before pushing | Run `/graphify . --directed` for static wiring, then `ui-audit.mjs --strict` for live DOM verification |
+
+---
+
+## 4-state edge checklist & CLI flags
+
+For maximum signal, seed your test or mock backend with all 4 edge states:
+
+1. **0-row empty state** — honest empty copy (never claims "all clear" when nothing exists).
+2. **1-row sparse state** — catches oversized single bars (`maxBarSize`) and invisible single-point dots.
+3. **Long text / UUID state** — verifies table truncation (`truncate` + `title`) without horizontal overflow.
+4. **Narrow mobile (`390x844`) + Dark mode** — audited by default in the matrix.
+
+### CLI options
+
+- `--url <origin>`: target running server URL (required).
+- `--routes <csv>`: comma-separated paths to audit (default `/`).
+- `--viewports <csv>`: `WxH` list (default `1280x800,390x844`).
+- `--themes <csv|auto>`: themes to sweep (default `dark,light`; `auto` preserves the app's own theme).
+- `--all-combinations`: test every viewport × theme pair instead of desktop dark/light + mobile dark.
+- `--login-path <path>`, `--email <email>`, `--password <pw>`: sign in via HTML form before auditing protected routes (`UI_AUDIT_EMAIL` / `UI_AUDIT_PASSWORD` env vars also supported).
+- `--ignore-http <csv>`: URL substrings to ignore when flagging HTTP `>= 400`.
+- `--wait-ms <ms>`: settle delay after load before reading DOM telemetry (default `400`).
+- `--strict`: promote warnings (such as `disabled_button_hint`) to failures.
+- `--json`: machine-readable JSON output for agent self-repair loops.
+- `UI_AUDIT_CHROME_BIN`: override auto-detected Chrome/Edge executable path.
+
+---
+
+## Translations
+
+- [English (README.md)](README.md)
+- [繁體中文 (docs/translations/README.zh-TW.md)](docs/translations/README.zh-TW.md)
+
+---
+
+## License
+
+Dual-licensed under the **[Apache License, Version 2.0](LICENSE)** or the **[MIT License](LICENSE-MIT)**, at your option. See [NOTICE](NOTICE) for details.
