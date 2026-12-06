@@ -1,0 +1,16 @@
+{
+  "name": "ui-geometry-audit",
+  "displayName": "UI Geometry & UX Audit",
+  "version": "0.2.0",
+  "description": "Screenshot-free headless Chrome/Edge DOM geometry, responsive layout, theme contrast, hit-test occlusion, and dead-control wiring auditor. Recommended alongside /graphify for full static + runtime UI verification.",
+  "author": {
+    "name": "Lin830326",
+    "url": "https://github.com/Lin830326"
+  },
+  "repository": "https://github.com/Lin830326/ui-geometry-audit",
+  "suggestedPrompts": [
+    "Audit my local frontend across desktop and mobile in both dark and light themes with ui-geometry-audit --strict",
+    "Check every visible button and link on my app for elementFromPoint occlusion and missing click/href handlers",
+    "Pair /graphify . --directed with ui-geometry-audit to verify button-to-API wiring statically and at runtime"
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "name": "ui-geometry-audit",
+  "version": "0.2.0",
+  "description": "Screenshot-free headless Chrome/Edge DOM geometry, responsive layout, theme contrast, hit-test occlusion, and dead-control wiring auditor. Recommended alongside /graphify for full static + runtime UI verification.",
+  "author": {
+    "name": "Lin830326",
+    "url": "https://github.com/Lin830326"
+  },
+  "repository": "https://github.com/Lin830326/ui-geometry-audit",
+  "skills": "./skills"
+}

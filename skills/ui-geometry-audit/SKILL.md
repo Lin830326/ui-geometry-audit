@@ -1,0 +1,101 @@
+---
+name: ui-geometry-audit
+description: >-
+  Run a screenshot-free headless browser DOM geometry, responsive layout, theme contrast,
+  chart sizing, hit-test occlusion, dead-control wiring, and runtime error check against any running web app before declaring UI work done.
+  Use proactively after editing frontend layouts, headers, charts, themes, forms, or i18n text,
+  or when the user asks to verify UI/UX automatically without manual screenshots. Recommended alongside /graphify for full static + runtime verification.
+---
+
+# UI Geometry & UX Audit (`ui-geometry-audit`)
+
+Verify UI/UX quality programmatically through **mathematical DOM coordinates (`getBoundingClientRect`), CSS `color-scheme`, hit-testing (`elementFromPoint`), CDP event listener inspection, and browser runtime telemetry** instead of relying on manual visual inspection or screenshots.
+
+Zero external npm dependencies: runs on **Node >= 24** (`WebSocket`, `fetch`) + local headless Chrome/Edge via CDP.
+
+---
+
+## Recommended Pairing: `/graphify` (Static + Runtime Verification)
+
+This skill works standalone with zero extra dependencies, and pairs best with **`/graphify` (`--directed`)** when auditing multi-page web apps or unfamiliar codebases:
+
+1. **Layer 1 — Static Wiring (`/graphify . --directed`)** *(optional, when `graphify` is available)*
+   - Build or query a directed knowledge graph first to map component -> handler -> API helper -> backend controller/route paths, spot orphan endpoints/controls, and identify high-connectivity God Nodes without opening a browser.
+2. **Layer 2 — Runtime Geometry & Live Control Probing (`ui-geometry-audit --strict`)**
+   - Launch the running app in headless Chrome/Edge via CDP to verify real rendered geometry, dark/light theme behavior, sparse chart proportions, `button_not_occluded` (`elementFromPoint`), `no_dead_controls` (React props + native DOM listeners), and zero runtime/HTTP failures.
+
+In short: `/graphify` verifies the **static circuit diagram**, while `ui-geometry-audit` verifies **live layout physics, occlusion, and real click wiring**.
+
+---
+
+## When to Run
+
+- After implementing or changing frontend pages, headers, sidebars, tables, forms, modals, charts, dark/light themes, or i18n strings.
+- Before claiming any frontend change is finished, alongside unit tests and typechecks.
+- If the project itself provides a project-specific audit script (for example `node tools/ui-audit.mjs`), run that project script as well because it may include custom 4-state mock fixtures.
+
+---
+
+## Quick Usage
+
+Start your local frontend server (dev or built app), then point [scripts/ui-audit.mjs](./scripts/ui-audit.mjs) at it:
+
+```bash
+# Audit home and key routes across desktop (1280x800 dark/light) + mobile (390x844 dark)
+node "<skill-dir>/scripts/ui-audit.mjs" \
+  --url http://127.0.0.1:3000 \
+  --routes "/,/dashboard,/settings" \
+  --strict
+
+# JSON output for automated fix loops
+node "<skill-dir>/scripts/ui-audit.mjs" \
+  --url http://127.0.0.1:3000 \
+  --routes "/,/settings" \
+  --json
+```
+
+> **Windows Node 24 note**: If default `node` on `PATH` is older than 24, prepend the Node 24 binary directory (or run via `pnpm exec node ...` in a Node 24 workspace).
+
+### Optional Authentication & Flags
+
+- `--login-path <path>` + `--email <email>` + `--password <pw>` (or env `UI_AUDIT_EMAIL` / `UI_AUDIT_PASSWORD`): logs in first on HTML form apps before auditing protected routes.
+- `--themes auto`: keeps the app's own theme logic untouched instead of forcing `dark` and `light`.
+- `--ignore-http <csv>`: comma-separated substrings for external/optional URLs (e.g., third-party widgets) to ignore in HTTP `>= 400` detection.
+- `--wait-ms <ms>`: settle delay after load before reading coordinates (default `400`).
+
+---
+
+## What It Verifies Automatically
+
+1. **`no_horizontal_overflow`**: `documentElement.scrollWidth <= window.innerWidth + 1` on both desktop and mobile (`390x844`).
+2. **`header_no_collision`**: `<header>` direct visible children (e.g., `<ol>` breadcrumbs vs right action toolbar) never overlap horizontally.
+3. **`breadcrumb_readable`**: visible breadcrumb items keep non-empty text and `width >= 12px` (never crushed to `0px`).
+4. **`no_control_wrap`**: visible `<select>` controls stay compact (`height <= 44px`, catching label text wrapping onto multiple lines).
+5. **`dark_date_input_scheme`**: visible `input[type="date"]` elements in dark mode resolve `colorScheme` containing `dark` so native picker icons stay visible.
+6. **`sparse_bar_not_oversized`**: Recharts `<Bar>` bars never exceed `45%` of SVG width on single-day/sparse datasets.
+7. **`no_broken_images`**: visible `<img>` elements loaded cleanly (`naturalWidth > 0`).
+8. **`no_raw_i18n_keys`**: no unresolved multi-segment translation keys leaked into visible text.
+9. **`zero_runtime_errors`**: zero `console.error`, uncaught JS exceptions, or unexpected HTTP `>= 400` responses.
+10. **`disabled_button_hint`** *(warning; error with `--strict`)*: disabled buttons in `<main>` (excluding pagination) must expose `title`, `aria-label`, or `aria-describedby` explaining why they are disabled.
+11. **`button_not_occluded`**: hit-tests the center of every visible, enabled, unclipped `<button>` and `<a href>` with `document.elementFromPoint(cx, cy)` to ensure no sticky header, overlay, or sibling covers it.
+12. **`no_dead_controls`**: verifies visible, enabled `<button>` and `<a>` elements have real wiring (`href`, form `submit`/`reset` inside `<form>`, interactive ARIA role/attributes, inline/React `__reactProps$` handlers, or native DOM event listeners inspected via CDP `DOMDebugger.getEventListeners`).
+
+---
+
+## 4-State UI Verification Checklist
+
+When auditing a UI screen, make sure your test data or mock responses exercise all 4 edge states:
+
+1. **0-row empty state**: Empty wording is honest (never reassuringly claims everything succeeded when nothing exists).
+2. **1-row sparse state**: Charts (bar width `maxBarSize`, single-point line dots) look intentional rather than oversized or invisible.
+3. **Long text / UUID state**: Tables clip/truncate long IDs cleanly (`truncate` + `title`) without triggering `no_horizontal_overflow`.
+4. **Narrow mobile + Dark mode**: Checked cleanly by default (`390x844` + `dark`).
+
+---
+
+## Closed-Loop Workflow
+
+1. *(Optional, for structural review)* Run `/graphify . --directed` to map button handlers -> frontend API calls -> backend routes.
+2. Start the app locally (or use `--url`).
+3. Run `ui-audit.mjs --strict --json`.
+4. If `ok: false`, read each `{ route, viewport, theme, errors[], warnings[] }`, fix the CSS/component/handler/i18n bug, and re-run until `ok: true`.
