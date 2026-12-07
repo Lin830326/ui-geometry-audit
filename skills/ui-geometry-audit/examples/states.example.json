@@ -1,0 +1,24 @@
+{
+  "states": [
+    {
+      "name": "profile-dialog-open",
+      "route": "/",
+      "steps": [
+        { "click": "#open-dialog" },
+        { "waitFor": "dialog[open]" },
+        { "fill": { "role": "textbox", "name": "Nickname" }, "value": "Ada" },
+        { "press": "Enter" },
+        { "waitFor": "#greeting", "timeout": 2000 }
+      ]
+    },
+    {
+      "name": "settings-tab",
+      "route": "/",
+      "steps": [
+        { "click": { "role": "tab", "name": "Settings" } },
+        { "waitFor": "#panel-settings" },
+        { "waitFor": 100 }
+      ]
+    }
+  ]
+}

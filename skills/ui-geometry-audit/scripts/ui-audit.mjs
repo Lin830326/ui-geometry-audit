@@ -5,9 +5,10 @@
  */
 
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DEFAULT_STEP_TIMEOUT_MS, parseStates, runSteps } from './states.mjs';
 
 if (Number(process.versions.node.split('.')[0]) < 24) {
   console.error(`ui-audit: Node >= 24 is required (found ${process.version}).`);
@@ -27,6 +28,9 @@ Options:
   --email <email>         Optional sign-in email (or env UI_AUDIT_EMAIL)
   --password <password>   Optional sign-in password (or env UI_AUDIT_PASSWORD)
   --wait-ms <ms>          Post-load settle delay in ms (default: 400)
+  --states <file.json>    Declared screen states: run steps (click/fill/press/waitFor) first,
+                          then audit. Without --routes, only the states are audited
+  --step-timeout <ms>     Per-step timeout for --states steps in ms (default: 5000)
   --ignore-http <csv>     Comma-separated URL substrings ignored by HTTP status check
   --json                  Output structured JSON report
   --strict                Treat warnings (e.g. disabled buttons without hints) as errors
@@ -55,7 +59,24 @@ if (!rawUrl) {
   process.exit(2);
 }
 const origin = rawUrl.replace(/\/+$/, '');
-const routes = (argVal('--routes') ?? '/').split(',').map((s) => s.trim()).filter(Boolean);
+const statesFile = argVal('--states');
+let states = [];
+if (statesFile) {
+  try {
+    states = parseStates(readFileSync(statesFile, 'utf8'));
+  } catch (err) {
+    console.error(`ui-audit: --states ${statesFile}: ${err.message}`);
+    process.exit(2);
+  }
+}
+const stepTimeout = Number(argVal('--step-timeout') ?? String(DEFAULT_STEP_TIMEOUT_MS));
+if (!Number.isFinite(stepTimeout) || stepTimeout <= 0) {
+  console.error('ui-audit: --step-timeout must be a positive number of milliseconds');
+  process.exit(2);
+}
+// With --states and no explicit --routes, audit only the declared states.
+const routes = (argVal('--routes') ?? (statesFile ? '' : '/')).split(',').map((s) => s.trim()).filter(Boolean);
+const auditTargets = [...routes.map((route) => ({ route, state: null })), ...states.map((state) => ({ route: state.route, state }))];
 const viewports = (argVal('--viewports') ?? '1280x800,390x844')
   .split(',')
   .map((s) => s.trim())
@@ -503,7 +524,7 @@ async function main() {
         await cdp.send('Emulation.setEmulatedMedia', {
           features: [{ name: 'prefers-color-scheme', value: theme }],
         });
-        await cdp.send('Page.navigate', { url: `${origin}${routes[0]}` });
+        await cdp.send('Page.navigate', { url: `${origin}${auditTargets[0].route}` });
         await delay(300);
         await cdp.evalJson(`(() => {
           try { localStorage.setItem('theme', ${JSON.stringify(theme)}); } catch {}
@@ -513,7 +534,7 @@ async function main() {
         })()`);
       }
 
-      for (const route of routes) {
+      for (const { route, state } of auditTargets) {
         consoleErrors = [];
         pageExceptions = [];
         httpFailures = [];
@@ -532,6 +553,25 @@ async function main() {
           await delay(150);
         }
         await delay(waitMs);
+
+        if (state) {
+          const outcome = await runSteps(cdp, state.steps, { defaultTimeout: stepTimeout });
+          if (!outcome.ok) {
+            // The declared state was not reached, so auditing it would report on the wrong screen.
+            reports.push({
+              viewport: viewport.label,
+              theme,
+              route,
+              state: state.name,
+              scrollWidth: 0,
+              innerWidth: viewport.width,
+              errors: [{ rule: 'state_step_failed', severity: 'error', detail: outcome.detail }],
+              warnings: [],
+            });
+            continue;
+          }
+          await delay(waitMs);
+        }
 
         const res = await cdp.evalJson(`(${AUDIT_EXPRESSION})(${JSON.stringify(theme)})`);
         const allViolations = [...(res?.violations ?? [])];
@@ -578,6 +618,7 @@ async function main() {
           viewport: viewport.label,
           theme,
           route,
+          ...(state ? { state: state.name } : {}),
           scrollWidth: res?.scrollWidth ?? 0,
           innerWidth: res?.innerWidth ?? viewport.width,
           errors: allViolations.filter((v) => v.severity === 'error'),
@@ -594,7 +635,7 @@ async function main() {
       console.log(JSON.stringify({ ok, strict, checks: reports.length, errors: totalErrors, warnings: totalWarnings, reports }, null, 2));
     } else {
       for (const r of reports) {
-        const tag = `${r.viewport} ${r.theme} ${r.route}`;
+        const tag = `${r.viewport} ${r.theme} ${r.route}` + (r.state ? ` state=${JSON.stringify(r.state)}` : '');
         if (r.errors.length === 0 && r.warnings.length === 0) {
           console.log(`ui-audit: ok  ${tag}`);
         } else {

@@ -62,6 +62,61 @@ node "<skill-dir>/scripts/ui-audit.mjs" \
 - `--themes auto`: keeps the app's own theme logic untouched instead of forcing `dark` and `light`.
 - `--ignore-http <csv>`: comma-separated substrings for external/optional URLs (e.g., third-party widgets) to ignore in HTTP `>= 400` detection.
 - `--wait-ms <ms>`: settle delay after load before reading coordinates (default `400`).
+- `--states <file.json>` + `--step-timeout <ms>`: audit screens that only exist after interaction (see below).
+
+---
+
+## Declared Screen States (`--states`)
+
+The audit never clicks on its own, so dialogs, menus, and inactive tabs are invisible to it. When the change you made lives behind an interaction, write a states file and pass `--states`. Each state's steps are replayed first, then all checks run on the resulting screen.
+
+```bash
+node "<skill-dir>/scripts/ui-audit.mjs"   --url http://127.0.0.1:3000   --states ./ui-states.json --strict
+```
+
+```json
+{
+  "states": [
+    {
+      "name": "profile-dialog-open",
+      "route": "/",
+      "steps": [
+        { "click": "#open-dialog" },
+        { "waitFor": "dialog[open]" },
+        { "fill": { "role": "textbox", "name": "Nickname" }, "value": "Ada" },
+        { "press": "Enter" },
+        { "waitFor": "#greeting", "timeout": 2000 }
+      ]
+    },
+    {
+      "name": "settings-tab",
+      "route": "/",
+      "steps": [
+        { "click": { "role": "tab", "name": "Settings" } },
+        { "waitFor": "#panel-settings" }
+      ]
+    }
+  ]
+}
+```
+
+| Step | Form | Behaviour |
+|---|---|---|
+| `click` | `{ "click": <target> }` | Scrolls the first visible match into view and sends a real mouse press/release at its centre |
+| `fill` | `{ "fill": <target>, "value": "text" }` | Sets the value of an `<input>`, `<textarea>`, `<select>`, or contenteditable element and fires `input` + `change` |
+| `press` | `{ "press": "Enter" }` (optional `"selector": <target>` to focus first) | Sends one key: a single character, or `Enter`, `Tab`, `Escape`, `Backspace`, `Delete`, `Space`, `ArrowUp/Down/Left/Right`, `Home`, `End`, `PageUp`, `PageDown` |
+| `waitFor` | `{ "waitFor": <target> }` or `{ "waitFor": 300 }` | Waits until the target is visible, or for a fixed number of milliseconds (max `60000`) |
+
+- `<target>` is a CSS selector string, or `{ "role": "...", "name": "..." }`. `role` matches the explicit `role` attribute or the element's implicit role (`button`, `link`, `textbox`, `combobox`, `checkbox`, `radio`, `tab`, `dialog`, `heading`, ...). `name` is optional and must equal the whitespace-normalised `aria-label`, `aria-labelledby` text, `<label>` text, or text content.
+- Every step has a timeout: `5000` ms by default, changed for all steps with `--step-timeout <ms>` or for one step with `"timeout": <ms>`.
+- Each state is audited at every viewport x theme combination with all checks. Text lines carry `state="<name>"`; JSON reports carry `"state": "<name>"`.
+- If a step fails (element missing, hidden, disabled, or timed out), that state records one `state_step_failed` error naming the step number and selector, the audit of that state is skipped, and the next state runs:
+  `ERR 1280x800 dark / state="broken" [state_step_failed] Step 2/2 (click selector "#does-not-exist") failed: element not found within 500ms`
+- With `--states` and no `--routes`, only the declared states are audited. Pass `--routes` as well to also audit plain page loads.
+- A malformed states file exits with code `2` before the browser starts. State names must be unique.
+- Not supported: hover, drag, file upload, key combinations (`Ctrl+A`), iframes, shadow DOM, and native `alert`/`confirm` dialogs.
+
+A working example is in [examples/states.example.json](./examples/states.example.json); `node "<skill-dir>/examples/serve-demo.mjs" 4173` serves the matching demo page.
 
 ---
 
@@ -98,4 +153,4 @@ When auditing a UI screen, make sure your test data or mock responses exercise a
 1. *(Optional, for structural review)* Run `/graphify . --directed` to map button handlers -> frontend API calls -> backend routes.
 2. Start the app locally (or use `--url`).
 3. Run `ui-audit.mjs --strict --json`.
-4. If `ok: false`, read each `{ route, viewport, theme, errors[], warnings[] }`, fix the CSS/component/handler/i18n bug, and re-run until `ok: true`.
+4. If `ok: false`, read each `{ route, state?, viewport, theme, errors[], warnings[] }`, fix the CSS/component/handler/i18n bug, and re-run until `ok: true`.

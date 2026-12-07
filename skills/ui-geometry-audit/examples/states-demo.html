@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ui-audit --states demo</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font-family: system-ui, sans-serif; margin: 0; }
+  header, main { padding: 16px; }
+  [role="tablist"] { display: flex; gap: 8px; margin: 16px 0; }
+  [role="tab"][aria-selected="true"] { font-weight: 700; }
+  [hidden] { display: none; }
+  dialog { max-width: 80vw; }
+  button, input { font: inherit; padding: 6px 10px; }
+</style>
+</head>
+<body>
+<header><strong>States demo</strong></header>
+<main>
+  <button id="open-dialog" type="button">Edit profile</button>
+
+  <div role="tablist" aria-label="Sections">
+    <button id="tab-overview" type="button" role="tab" aria-selected="true" aria-controls="panel-overview">Overview</button>
+    <button id="tab-settings" type="button" role="tab" aria-selected="false" aria-controls="panel-settings">Settings</button>
+  </div>
+  <section id="panel-overview" role="tabpanel" aria-labelledby="tab-overview">
+    <p>Overview content.</p>
+  </section>
+  <section id="panel-settings" role="tabpanel" aria-labelledby="tab-settings" hidden>
+    <p>Settings content.</p>
+    <!-- Intentional defect: no handler. Only reachable after switching tabs. -->
+    <button id="export" type="button">Export CSV</button>
+  </section>
+
+  <dialog id="profile-dialog" aria-label="Edit profile">
+    <form id="profile-form">
+      <label for="nickname">Nickname</label>
+      <input id="nickname" name="nickname" type="text">
+      <button type="submit">Save</button>
+      <button id="close-dialog" type="button">Close</button>
+      <p id="greeting" hidden></p>
+    </form>
+  </dialog>
+</main>
+<script>
+  const dialog = document.getElementById('profile-dialog');
+  document.getElementById('open-dialog').addEventListener('click', () => dialog.showModal());
+  document.getElementById('close-dialog').addEventListener('click', () => dialog.close());
+  document.getElementById('profile-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const greeting = document.getElementById('greeting');
+    greeting.textContent = 'Saved: ' + document.getElementById('nickname').value;
+    greeting.hidden = false;
+  });
+  for (const tab of document.querySelectorAll('[role="tab"]')) {
+    tab.addEventListener('click', () => {
+      for (const other of document.querySelectorAll('[role="tab"]')) {
+        const selected = other === tab;
+        other.setAttribute('aria-selected', String(selected));
+        document.getElementById(other.getAttribute('aria-controls')).hidden = !selected;
+      }
+    });
+  }
+</script>
+</body>
+</html>
