@@ -149,9 +149,75 @@ For maximum signal, seed your test or mock backend with all 4 edge states:
 - `--login-path <path>`, `--email <email>`, `--password <pw>`: sign in via HTML form before auditing protected routes (`UI_AUDIT_EMAIL` / `UI_AUDIT_PASSWORD` env vars also supported).
 - `--ignore-http <csv>`: URL substrings to ignore when flagging HTTP `>= 400`.
 - `--wait-ms <ms>`: settle delay after load before reading DOM telemetry (default `400`).
+- `--states <file.json>`: declared screen states; runs each state's steps (open a dialog, menu, or tab) and then audits. See [Declared screen states](#declared-screen-states---states).
+- `--step-timeout <ms>`: timeout for each `--states` step (default `5000`).
 - `--strict`: promote warnings (such as `disabled_button_hint`) to failures.
 - `--json`: machine-readable JSON output for agent self-repair loops.
 - `UI_AUDIT_CHROME_BIN`: override auto-detected Chrome/Edge executable path.
+
+---
+
+## Declared screen states (`--states`)
+
+By default the audit only sees what is rendered on page load: it never clicks, so controls inside dialogs, menus, and inactive tabs are not checked. `--states <file.json>` lets you declare the steps that open those screens. The audit replays the steps, then runs every check. It does not explore on its own, so runs stay fast and repeatable.
+
+```json
+{
+  "states": [
+    {
+      "name": "profile-dialog-open",
+      "route": "/",
+      "steps": [
+        { "click": "#open-dialog" },
+        { "waitFor": "dialog[open]" },
+        { "fill": { "role": "textbox", "name": "Nickname" }, "value": "Ada" },
+        { "press": "Enter" },
+        { "waitFor": "#greeting", "timeout": 2000 }
+      ]
+    },
+    {
+      "name": "settings-tab",
+      "route": "/",
+      "steps": [
+        { "click": { "role": "tab", "name": "Settings" } },
+        { "waitFor": "#panel-settings" }
+      ]
+    }
+  ]
+}
+```
+
+| Step | Form | Behaviour |
+|---|---|---|
+| `click` | `{ "click": <target> }` | Scrolls the first visible match into view and sends a real mouse press/release at its centre |
+| `fill` | `{ "fill": <target>, "value": "text" }` | Sets the value of an `<input>`, `<textarea>`, `<select>`, or contenteditable element and fires `input` + `change` |
+| `press` | `{ "press": "Enter" }` (optional `"selector": <target>` to focus first) | Sends one key: a single character, or `Enter`, `Tab`, `Escape`, `Backspace`, `Delete`, `Space`, `ArrowUp/Down/Left/Right`, `Home`, `End`, `PageUp`, `PageDown` |
+| `waitFor` | `{ "waitFor": <target> }` or `{ "waitFor": 300 }` | Waits until the target is visible, or for a fixed number of milliseconds (max `60000`) |
+
+- `<target>` is a CSS selector string, or `{ "role": "...", "name": "..." }`. `role` matches the explicit `role` attribute or the element's implicit role (`button`, `link`, `textbox`, `combobox`, `checkbox`, `radio`, `tab`, `dialog`, `heading`, ...). `name` is optional and must equal the whitespace-normalised `aria-label`, `aria-labelledby` text, `<label>` text, or text content.
+- Every step has a timeout: `5000` ms by default, changed for all steps with `--step-timeout <ms>` or for one step with `"timeout": <ms>`.
+- Each state is audited at every viewport x theme combination with all checks. Text lines carry `state="<name>"`; JSON reports carry `"state": "<name>"`.
+- If a step fails (element missing, hidden, disabled, or timed out), that state records one `state_step_failed` error naming the step number and selector, the audit of that state is skipped, and the next state runs:
+  `ERR 1280x800 dark / state="broken" [state_step_failed] Step 2/2 (click selector "#does-not-exist") failed: element not found within 500ms`
+- With `--states` and no `--routes`, only the declared states are audited. Pass `--routes` as well to also audit plain page loads.
+- A malformed states file exits with code `2` before the browser starts. State names must be unique.
+- Not supported: hover, drag, file upload, key combinations (`Ctrl+A`), iframes, shadow DOM, and native `alert`/`confirm` dialogs.
+
+Try it against the bundled demo page ([examples/](skills/ui-geometry-audit/examples)), which hides a dead button behind a tab:
+
+```bash
+node skills/ui-geometry-audit/examples/serve-demo.mjs 4173 &
+node skills/ui-geometry-audit/scripts/ui-audit.mjs   --url http://127.0.0.1:4173   --states skills/ui-geometry-audit/examples/states.example.json --strict
+```
+
+```text
+ui-audit: ok  1280x800 dark / state="profile-dialog-open"
+ui-audit: ERR 1280x800 dark / state="settings-tab" [no_dead_controls] Unwired control <button> "Export CSV" has no href, form submit, ARIA control, React handler, or DOM click listener
+...
+ui-audit: FAIL (6 checks, 3 errors, 0 warnings)
+```
+
+Run the tests with `node --test` (Node >= 24; the end-to-end test needs Chrome or Edge).
 
 ---
 
