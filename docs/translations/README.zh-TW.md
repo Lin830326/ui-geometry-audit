@@ -147,9 +147,75 @@ ui-audit: PASS (9 checks, 0 errors, 0 warnings)
 - `--login-path <path>`、`--email <email>`、`--password <pw>`：受保護路由可先走表單登入（亦支援環境變數 `UI_AUDIT_EMAIL` / `UI_AUDIT_PASSWORD`）。
 - `--ignore-http <csv>`：略過特定第三方 URL 字串的 HTTP `>= 400` 警報。
 - `--wait-ms <ms>`：頁面就緒後額外等待穩定的毫秒數（預設 `400`）。
+- `--states <file.json>`：宣告畫面狀態。工具先執行每個狀態的步驟（開啟對話方塊、選單或分頁），再檢查。詳見[宣告畫面狀態](#宣告畫面狀態--states)。
+- `--step-timeout <ms>`：`--states` 每個步驟的逾時毫秒數（預設 `5000`）。
 - `--strict`：將所有 warning（例如 `disabled_button_hint`）視為錯誤並回傳 exit code `1`。
 - `--json`：輸出 JSON 報告供 AI 迴圈解析。
 - `UI_AUDIT_CHROME_BIN`：手動指定 Chrome / Edge 執行檔路徑。
+
+---
+
+## 宣告畫面狀態（`--states`）
+
+預設情況下，工具只檢查頁面載入後就看得到的元素。工具不點擊，所以檢查不到對話方塊、選單、未選取分頁裡的控制項。`--states <file.json>` 讓你宣告開啟這些畫面的步驟。工具先重播步驟，再執行全部檢查。工具不自行探索頁面，所以執行快，每次結果相同。
+
+```json
+{
+  "states": [
+    {
+      "name": "profile-dialog-open",
+      "route": "/",
+      "steps": [
+        { "click": "#open-dialog" },
+        { "waitFor": "dialog[open]" },
+        { "fill": { "role": "textbox", "name": "Nickname" }, "value": "Ada" },
+        { "press": "Enter" },
+        { "waitFor": "#greeting", "timeout": 2000 }
+      ]
+    },
+    {
+      "name": "settings-tab",
+      "route": "/",
+      "steps": [
+        { "click": { "role": "tab", "name": "Settings" } },
+        { "waitFor": "#panel-settings" }
+      ]
+    }
+  ]
+}
+```
+
+| 步驟 | 寫法 | 行為 |
+|---|---|---|
+| `click` | `{ "click": <target> }` | 把第一個可見的符合元素捲進畫面，在元素中心送出真實的滑鼠按下與放開 |
+| `fill` | `{ "fill": <target>, "value": "文字" }` | 設定 `<input>`、`<textarea>`、`<select>` 或 contenteditable 元素的值，並觸發 `input` 與 `change` |
+| `press` | `{ "press": "Enter" }`（可以加 `"selector": <target>` 先聚焦） | 送出 1 個按鍵：單一字元，或 `Enter`、`Tab`、`Escape`、`Backspace`、`Delete`、`Space`、`ArrowUp/Down/Left/Right`、`Home`、`End`、`PageUp`、`PageDown` |
+| `waitFor` | `{ "waitFor": <target> }` 或 `{ "waitFor": 300 }` | 等到目標可見，或等待固定毫秒數（上限 `60000`） |
+
+- `<target>` 是 CSS selector 字串，或 `{ "role": "...", "name": "..." }`。`role` 比對明確的 `role` 屬性，或元素的隱含角色（例如 `button`、`link`、`textbox`、`combobox`、`checkbox`、`radio`、`tab`、`dialog`、`heading`）。`name` 可以省略；如果有寫，必須等於正規化空白後的 `aria-label`、`aria-labelledby` 文字、`<label>` 文字或元素文字。
+- 每個步驟都有逾時：預設 `5000` ms。`--step-timeout <ms>` 修改全部步驟；步驟裡的 `"timeout": <ms>` 修改單一步驟。
+- 每個狀態都在每個 viewport × theme 組合執行全部檢查。文字輸出的每一行帶 `state="<name>"`；JSON 報告帶 `"state": "<name>"`。
+- 如果步驟失敗（找不到元素、元素隱藏、元素停用或逾時），該狀態記 1 筆 `state_step_failed` 錯誤，寫明第幾步與 selector。工具略過該狀態的檢查，接著執行下一個狀態：
+  `ERR 1280x800 dark / state="broken" [state_step_failed] Step 2/2 (click selector "#does-not-exist") failed: element not found within 500ms`
+- 如果給 `--states` 但沒給 `--routes`，工具只檢查宣告的狀態。如果也給 `--routes`，工具同時檢查一般的頁面載入。
+- 如果狀態檔格式錯誤，工具在啟動瀏覽器前以 exit code `2` 結束。狀態名稱不可重複。
+- 不支援：hover、拖曳、檔案上傳、組合鍵（`Ctrl+A`）、iframe、shadow DOM，以及原生 `alert`／`confirm` 對話方塊。
+
+用內附的示範頁試跑（[examples/](../../skills/ui-geometry-audit/examples)）。示範頁在分頁裡藏了 1 個沒綁事件的按鈕：
+
+```bash
+node skills/ui-geometry-audit/examples/serve-demo.mjs 4173 &
+node skills/ui-geometry-audit/scripts/ui-audit.mjs   --url http://127.0.0.1:4173   --states skills/ui-geometry-audit/examples/states.example.json --strict
+```
+
+```text
+ui-audit: ok  1280x800 dark / state="profile-dialog-open"
+ui-audit: ERR 1280x800 dark / state="settings-tab" [no_dead_controls] Unwired control <button> "Export CSV" has no href, form submit, ARIA control, React handler, or DOM click listener
+...
+ui-audit: FAIL (6 checks, 3 errors, 0 warnings)
+```
+
+執行測試：`node --test`（需要 Node >= 24；端對端測試需要 Chrome 或 Edge）。
 
 ---
 
