@@ -65,12 +65,15 @@ function parseTarget(raw, where) {
   return fail(where, 'target must be a CSS selector string or { "role", "name" }');
 }
 
-const ACTIONS = ['click', 'fill', 'press', 'waitFor'];
+const ACTIONS = ['click', 'fill', 'press', 'waitFor', 'expectVisible', 'expectHidden'];
+const EXPECT_RULES = { expectVisible: 'expect_visible_failed', expectHidden: 'expect_hidden_failed' };
 const ALLOWED_KEYS = {
   click: ['click', 'timeout'],
   fill: ['fill', 'value', 'timeout'],
   press: ['press', 'selector', 'timeout'],
   waitFor: ['waitFor', 'timeout'],
+  expectVisible: ['expectVisible', 'timeout'],
+  expectHidden: ['expectHidden', 'timeout'],
 };
 
 function parseStep(raw, where) {
@@ -100,6 +103,8 @@ function parseStep(raw, where) {
     }
     step.key = raw.press;
     if (raw.selector !== undefined) step.target = parseTarget(raw.selector, where);
+  } else if (action === 'expectVisible' || action === 'expectHidden') {
+    step.target = parseTarget(raw[action], where);
   } else if (typeof raw.waitFor === 'number') {
     if (!Number.isFinite(raw.waitFor) || raw.waitFor < 0 || raw.waitFor > MAX_WAIT_MS) {
       fail(where, `waitFor milliseconds must be between 0 and ${MAX_WAIT_MS}`);
@@ -157,7 +162,7 @@ export function describeStep(step) {
   return `${step.action} ${describeTarget(step.target)}`;
 }
 
-// Runs in the page. mode: 'wait' | 'click' | 'fill' | 'focus'.
+// Runs in the page. mode: 'wait' | 'click' | 'fill' | 'focus' | 'expectVisible' | 'expectHidden'.
 const LOCATE_FN = `(target, mode, value) => {
   const visible = (el) => {
     const style = getComputedStyle(el);
@@ -221,10 +226,44 @@ const LOCATE_FN = `(target, mode, value) => {
     const wantName = target.name === undefined ? null : norm(target.name);
     cands = [...document.querySelectorAll('*')].filter((el) => roleOf(el) === target.role && (wantName === null || accName(el) === wantName));
   }
+  if (mode === 'expectHidden') {
+    const shown = cands.filter(visible).length;
+    return shown === 0 ? { status: 'ok' } : { status: 'still_visible', count: shown };
+  }
   if (cands.length === 0) return { status: 'missing' };
   const el = cands.find(visible);
   if (!el) return { status: 'hidden', count: cands.length };
   if (mode === 'wait') return { status: 'ok' };
+  if (mode === 'expectVisible') {
+    // Rendered is not enough: a modal on top makes the rest of the page inert, and its ::backdrop is hit at every
+    // point of the screen. Dialogs can nest, so the modal that counts is the one hit at the element itself.
+    const name = (d) => '<' + d.tagName.toLowerCase() + (d.id ? '#' + d.id : typeof d.className === 'string' && d.className.trim() ? '.' + d.className.trim().split(' ')[0] : '') + '>';
+    const blockerOf = (c) => {
+      if (c.closest('[inert]')) return { status: 'inert' };
+      const modals = document.querySelectorAll('dialog:modal');
+      if (modals.length > 0) {
+        const r = c.getBoundingClientRect();
+        let x = r.left + r.width / 2;
+        let y = r.top + r.height / 2;
+        if (x < 0 || y < 0 || x >= window.innerWidth || y >= window.innerHeight) {
+          x = window.innerWidth / 2;
+          y = window.innerHeight / 2;
+        }
+        const hit = document.elementFromPoint(x, y);
+        const top = (hit && hit.closest('dialog:modal')) || modals[modals.length - 1];
+        if (!top.contains(c)) return { status: 'behind_modal', modal: name(top) };
+      }
+      const scripted = [...document.querySelectorAll('[aria-modal="true"]:not(dialog)')].filter(visible);
+      if (scripted.length > 0 && !scripted.some((d) => d.contains(c))) return { status: 'behind_modal', modal: name(scripted[scripted.length - 1]) };
+      return null;
+    };
+    let blocked = null;
+    for (const c of cands.filter(visible)) {
+      blocked = blockerOf(c);
+      if (!blocked) return { status: 'ok' };
+    }
+    return blocked;
+  }
 
   el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
   if (mode === 'focus') {
@@ -262,6 +301,8 @@ export function buildLocateExpression(target, mode, value) {
 const realDelay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 class StepError extends Error {}
+/** The steps ran, but the screen is not what the state file expects. Reported under its own rule. */
+class ExpectError extends StepError {}
 
 function withDeadline(promise, deadline, now, what) {
   const remaining = deadline - now();
@@ -296,15 +337,16 @@ async function locate(cdp, target, mode, value, ctx) {
     if (now() + POLL_INTERVAL_MS >= deadline) break;
     await delay(POLL_INTERVAL_MS);
   }
-  const reason =
-    last.status === 'hidden'
-      ? `${last.count} matching element(s) found but none visible`
-      : last.status === 'disabled'
-        ? 'element is disabled'
-        : last.status === 'eval_error'
-          ? `page evaluation failed (${last.message})`
-          : 'element not found';
-  throw new StepError(`${reason} within ${timeout}ms`);
+  const reasons = {
+    hidden: `${last.count} matching element(s) found but none visible`,
+    disabled: 'element is disabled',
+    eval_error: `page evaluation failed (${last.message})`,
+    still_visible: `${last.count} matching element(s) still visible`,
+    behind_modal: `element is rendered but covered by the modal ${last.modal}`,
+    inert: 'element is rendered but inside an inert subtree',
+  };
+  const reason = reasons[last.status] ?? 'element not found';
+  throw new (Object.hasOwn(EXPECT_RULES, mode) ? ExpectError : StepError)(`${reason} within ${timeout}ms`);
 }
 
 async function runStep(cdp, step, ctx) {
@@ -314,6 +356,10 @@ async function runStep(cdp, step, ctx) {
   if (step.action === 'waitFor') {
     if (step.ms !== undefined) await delay(step.ms);
     else await locate(cdp, step.target, 'wait', null, ctx);
+    return;
+  }
+  if (step.action === 'expectVisible' || step.action === 'expectHidden') {
+    await locate(cdp, step.target, step.action, null, ctx);
     return;
   }
   if (step.action === 'click') {
@@ -337,7 +383,8 @@ async function runStep(cdp, step, ctx) {
 
 /**
  * Run a state's steps in order. Never throws for step failures.
- * Returns { ok: true } or { ok: false, stepIndex, detail }.
+ * Returns { ok: true } or { ok: false, stepIndex, detail }, with `rule` added when an expectVisible or
+ * expectHidden step ran and was not met.
  * `cdp` needs evalJson(expression) and send(method, params).
  */
 export async function runSteps(cdp, steps, opts = {}) {
@@ -355,6 +402,7 @@ export async function runSteps(cdp, steps, opts = {}) {
         ok: false,
         stepIndex: i,
         detail: `Step ${i + 1}/${steps.length} (${describeStep(step)}) failed: ${reason}`,
+        ...(err instanceof ExpectError ? { rule: EXPECT_RULES[step.action] } : {}),
       };
     }
   }

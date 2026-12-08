@@ -100,7 +100,7 @@ ui-audit: PASS (9 checks, 0 errors, 0 warnings)
 
 ## What it checks
 
-12 invariants enforced directly inside real Chromium via CDP:
+14 invariants enforced directly inside real Chromium via CDP:
 
 | Rule | Severity | What it catches |
 |---|---|---|
@@ -116,6 +116,10 @@ ui-audit: PASS (9 checks, 0 errors, 0 warnings)
 | **`disabled_button_hint`** | `warning` *(error with `--strict`)* | Disabled buttons inside `<main>` (excluding pagination) lacking `title`, `aria-label`, or `aria-describedby` |
 | **`button_not_occluded`** | `error` | Visible enabled controls covered at their center `(cx, cy)` by overlays, sticky headers, or siblings via `document.elementFromPoint` |
 | **`no_dead_controls`** | `error` | Visible enabled `<button>` / `<a>` without valid `href`, form `submit`/`reset`, interactive ARIA attributes, React `__reactProps$` handlers, or CDP DOM listeners |
+| **`no_empty_with_content`** | `error` | An empty-state element ("No devices yet") visible while its parent holds content elements |
+| **`content_not_covered`** | `error` | A content element painted over by an overlay at 2 or more of 5 sample points, including overlays with `pointer-events: none` or `inert`, which `elementFromPoint` cannot see |
+
+With `--states`, an unmet `expectVisible` / `expectHidden` step adds `expect_visible_failed` / `expect_hidden_failed`.
 
 ---
 
@@ -151,6 +155,9 @@ For maximum signal, seed your test or mock backend with all 4 edge states:
 - `--wait-ms <ms>`: settle delay after load before reading DOM telemetry (default `400`).
 - `--states <file.json>`: declared screen states; runs each state's steps (open a dialog, menu, or tab) and then audits. See [Declared screen states](#declared-screen-states---states).
 - `--step-timeout <ms>`: timeout for each `--states` step (default `5000`).
+- `--content <csv>`: selectors of content elements, replacing the default list (`.react-flow__node, tbody tr, [role="listitem"], article, [data-audit-content]`).
+- `--empty <csv>`: extra selectors of empty-state elements (default: class or `data-testid` holding `empty`).
+- `--overlay-allow <csv>`: extra selectors of overlays that may cover content by design (default: dialogs, menus, tooltips, status, React Flow controls).
 - `--strict`: promote warnings (such as `disabled_button_hint`) to failures.
 - `--json`: machine-readable JSON output for agent self-repair loops.
 - `UI_AUDIT_CHROME_BIN`: override auto-detected Chrome/Edge executable path.
@@ -193,12 +200,15 @@ By default the audit only sees what is rendered on page load: it never clicks, s
 | `fill` | `{ "fill": <target>, "value": "text" }` | Sets the value of an `<input>`, `<textarea>`, `<select>`, or contenteditable element and fires `input` + `change` |
 | `press` | `{ "press": "Enter" }` (optional `"selector": <target>` to focus first) | Sends one key: a single character, or `Enter`, `Tab`, `Escape`, `Backspace`, `Delete`, `Space`, `ArrowUp/Down/Left/Right`, `Home`, `End`, `PageUp`, `PageDown` |
 | `waitFor` | `{ "waitFor": <target> }` or `{ "waitFor": 300 }` | Waits until the target is visible, or for a fixed number of milliseconds (max `60000`) |
+| `expectVisible` | `{ "expectVisible": <target> }` | Passes when a match is rendered and reachable: not behind a modal and not inside `[inert]`. Polls until the step timeout |
+| `expectHidden` | `{ "expectHidden": <target> }` | Passes when no match is visible, for example `#chat[open]` after the chat must have closed |
 
 - `<target>` is a CSS selector string, or `{ "role": "...", "name": "..." }`. `role` matches the explicit `role` attribute or the element's implicit role (`button`, `link`, `textbox`, `combobox`, `checkbox`, `radio`, `tab`, `dialog`, `heading`, ...). `name` is optional and must equal the whitespace-normalised `aria-label`, `aria-labelledby` text, `<label>` text, or text content.
 - Every step has a timeout: `5000` ms by default, changed for all steps with `--step-timeout <ms>` or for one step with `"timeout": <ms>`.
 - Each state is audited at every viewport x theme combination with all checks. Text lines carry `state="<name>"`; JSON reports carry `"state": "<name>"`.
 - If a step fails (element missing, hidden, disabled, or timed out), that state records one `state_step_failed` error naming the step number and selector, the audit of that state is skipped, and the next state runs:
   `ERR 1280x800 dark / state="broken" [state_step_failed] Step 2/2 (click selector "#does-not-exist") failed: element not found within 500ms`
+- An unmet `expectVisible` / `expectHidden` is reported as `expect_visible_failed` / `expect_hidden_failed`, apart from `state_step_failed`. Use them for results made inside a dialog, drawer or tab: after the container closes, the result or an entry to it must be visible in the page. See the skill's "Results made in a dialog, drawer or tab" section and [results.example.json](skills/ui-geometry-audit/examples/results.example.json).
 - With `--states` and no `--routes`, only the declared states are audited. Pass `--routes` as well to also audit plain page loads.
 - A malformed states file exits with code `2` before the browser starts. State names must be unique.
 - Not supported: hover, drag, file upload, key combinations (`Ctrl+A`), iframes, shadow DOM, and native `alert`/`confirm` dialogs.

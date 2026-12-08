@@ -9,6 +9,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DEFAULT_STEP_TIMEOUT_MS, parseStates, runSteps } from './states.mjs';
+import { buildVisibilityExpression, buildVisibilityOptions } from './visibility.mjs';
 
 if (Number(process.versions.node.split('.')[0]) < 24) {
   console.error(`ui-audit: Node >= 24 is required (found ${process.version}).`);
@@ -28,10 +29,18 @@ Options:
   --email <email>         Optional sign-in email (or env UI_AUDIT_EMAIL)
   --password <password>   Optional sign-in password (or env UI_AUDIT_PASSWORD)
   --wait-ms <ms>          Post-load settle delay in ms (default: 400)
-  --states <file.json>    Declared screen states: run steps (click/fill/press/waitFor) first,
-                          then audit. Without --routes, only the states are audited
+  --states <file.json>    Declared screen states: run steps (click/fill/press/waitFor/
+                          expectVisible/expectHidden) first, then audit. Without --routes,
+                          only the states are audited
   --step-timeout <ms>     Per-step timeout for --states steps in ms (default: 5000)
   --ignore-http <csv>     Comma-separated URL substrings ignored by HTTP status check
+  --content <csv>         Selectors of content elements, replacing the default list
+                          (.react-flow__node, tbody tr, [role="listitem"], article,
+                          [data-audit-content])
+  --empty <csv>           Extra selectors of empty-state elements (default: class or
+                          data-testid holding "empty")
+  --overlay-allow <csv>   Extra selectors of overlays that may cover content (default:
+                          dialogs, menus, tooltips, status, React Flow controls)
   --json                  Output structured JSON report
   --strict                Treat warnings (e.g. disabled buttons without hints) as errors
   --help                  Show this help`;
@@ -99,6 +108,11 @@ const ignoreHttp = (argVal('--ignore-http') ?? '')
   .split(',')
   .map((s) => s.trim())
   .filter(Boolean);
+const visibilityOptions = buildVisibilityOptions({
+  content: argVal('--content'),
+  empty: argVal('--empty'),
+  overlayAllow: argVal('--overlay-allow'),
+});
 const jsonMode = args.includes('--json');
 const strict = args.includes('--strict');
 
@@ -112,6 +126,9 @@ for (const vp of viewports) {
 }
 
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** A wrong option value found only once the page is loaded, such as a selector the browser rejects. */
+class ConfigError extends Error {}
 
 function findChrome() {
   const envBin = process.env.UI_AUDIT_CHROME_BIN ?? process.env.CHROME_BIN ?? process.env.AKASHIC_FACTORY_CHROME_BIN;
@@ -309,11 +326,14 @@ const AUDIT_EXPRESSION = `(theme) => {
 
   // 10. Visible enabled controls must not be occluded by overlays/headers/siblings (elementFromPoint hit-test)
   const openDialogs = [...document.querySelectorAll('[role="dialog"], dialog[open]')].filter(visible);
+  // Modal dialogs can nest: only the topmost one takes clicks, and its ::backdrop is hit at every point.
+  const modalHit = document.querySelector('dialog:modal') ? document.elementFromPoint(window.innerWidth / 2, window.innerHeight / 2) : null;
+  const topModal = modalHit ? modalHit.closest('dialog:modal') : null;
   for (const el of document.querySelectorAll('button, a[href]')) {
     if (!visible(el) || el.disabled || el.getAttribute('aria-disabled') === 'true') continue;
     if (el.closest('[aria-hidden="true"]') || el.closest('[inert]')) continue;
     if (getComputedStyle(el).pointerEvents === 'none') continue;
-    if (openDialogs.length > 0 && !openDialogs.some((d) => d.contains(el))) continue;
+    if (topModal ? !topModal.contains(el) : openDialogs.length > 0 && !openDialogs.some((d) => d.contains(el))) continue;
     const r = el.getBoundingClientRect();
     const cx = r.left + r.width / 2;
     const cy = r.top + r.height / 2;
@@ -336,7 +356,7 @@ const AUDIT_EXPRESSION = `(theme) => {
     if (!hit || (hit !== el && !el.contains(hit))) {
       const label = (el.textContent || el.getAttribute('aria-label') || el.getAttribute('title') || '?').trim().slice(0, 40);
       const blocker = hit
-        ? hit.tagName.toLowerCase() + (typeof hit.className === 'string' && hit.className.trim() ? '.' + hit.className.trim().split(/\s+/).slice(0, 2).join('.') : '')
+        ? hit.tagName.toLowerCase() + (typeof hit.className === 'string' && hit.className.trim() ? '.' + hit.className.trim().split(/\\s+/).slice(0, 2).join('.') : '')
         : 'null';
       add('button_not_occluded', 'error', 'Occluded control "' + label + '" at (' + Math.round(cx) + ',' + Math.round(cy) + ') hit by <' + blocker + '>');
     }
@@ -565,7 +585,7 @@ async function main() {
               state: state.name,
               scrollWidth: 0,
               innerWidth: viewport.width,
-              errors: [{ rule: 'state_step_failed', severity: 'error', detail: outcome.detail }],
+              errors: [{ rule: outcome.rule ?? 'state_step_failed', severity: 'error', detail: outcome.detail }],
               warnings: [],
             });
             continue;
@@ -575,6 +595,9 @@ async function main() {
 
         const res = await cdp.evalJson(`(${AUDIT_EXPRESSION})(${JSON.stringify(theme)})`);
         const allViolations = [...(res?.violations ?? [])];
+        const seen = await cdp.evalJson(buildVisibilityExpression(visibilityOptions));
+        if (seen?.configError) throw new ConfigError(seen.configError);
+        allViolations.push(...(seen?.violations ?? []));
         if ((res?.deadCandidates?.length ?? 0) > 0) {
           for (const cand of res.deadCandidates) {
             let wiredByDomListener = false;
@@ -660,6 +683,6 @@ async function main() {
 }
 
 main().catch((err) => {
-  console.error(`ui-audit: fatal error: ${err?.stack ?? err}`);
+  console.error(err instanceof ConfigError ? `ui-audit: ${err.message}` : `ui-audit: fatal error: ${err?.stack ?? err}`);
   process.exit(2);
 });
