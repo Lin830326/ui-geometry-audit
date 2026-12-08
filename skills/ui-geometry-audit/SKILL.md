@@ -2,7 +2,8 @@
 name: ui-geometry-audit
 description: >-
   Run a screenshot-free headless browser DOM geometry, responsive layout, theme contrast,
-  chart sizing, hit-test occlusion, dead-control wiring, and runtime error check against any running web app before declaring UI work done.
+  chart sizing, hit-test occlusion, covered content, empty states left next to content, results that never reach the screen,
+  dead-control wiring, and runtime error check against any running web app before declaring UI work done.
   Use proactively after editing frontend layouts, headers, charts, themes, forms, or i18n text,
   or when the user asks to verify UI/UX automatically without manual screenshots. Recommended alongside /graphify for full static + runtime verification.
 ---
@@ -106,17 +107,21 @@ node "<skill-dir>/scripts/ui-audit.mjs"   --url http://127.0.0.1:3000   --states
 | `fill` | `{ "fill": <target>, "value": "text" }` | Sets the value of an `<input>`, `<textarea>`, `<select>`, or contenteditable element and fires `input` + `change` |
 | `press` | `{ "press": "Enter" }` (optional `"selector": <target>` to focus first) | Sends one key: a single character, or `Enter`, `Tab`, `Escape`, `Backspace`, `Delete`, `Space`, `ArrowUp/Down/Left/Right`, `Home`, `End`, `PageUp`, `PageDown` |
 | `waitFor` | `{ "waitFor": <target> }` or `{ "waitFor": 300 }` | Waits until the target is visible, or for a fixed number of milliseconds (max `60000`) |
+| `expectVisible` | `{ "expectVisible": <target> }` | Passes when a match is rendered and the user can reach it: not behind a modal (`dialog:modal`, `[aria-modal="true"]`) and not inside `[inert]`. Polls until the step timeout |
+| `expectHidden` | `{ "expectHidden": <target> }` | Passes when no match is visible, for example `#chat[open]` after the chat must have closed. Polls until the step timeout |
 
 - `<target>` is a CSS selector string, or `{ "role": "...", "name": "..." }`. `role` matches the explicit `role` attribute or the element's implicit role (`button`, `link`, `textbox`, `combobox`, `checkbox`, `radio`, `tab`, `dialog`, `heading`, ...). `name` is optional and must equal the whitespace-normalised `aria-label`, `aria-labelledby` text, `<label>` text, or text content.
 - Every step has a timeout: `5000` ms by default, changed for all steps with `--step-timeout <ms>` or for one step with `"timeout": <ms>`.
 - Each state is audited at every viewport x theme combination with all checks. Text lines carry `state="<name>"`; JSON reports carry `"state": "<name>"`.
 - If a step fails (element missing, hidden, disabled, or timed out), that state records one `state_step_failed` error naming the step number and selector, the audit of that state is skipped, and the next state runs:
   `ERR 1280x800 dark / state="broken" [state_step_failed] Step 2/2 (click selector "#does-not-exist") failed: element not found within 500ms`
+- An unmet `expectVisible` / `expectHidden` is reported as `expect_visible_failed` / `expect_hidden_failed`, so "the script did not get there" (`state_step_failed`) and "the screen is wrong" read differently:
+  `ERR 1280x800 light /results state="preview" [expect_visible_failed] Step 6/6 (expectVisible selector "#preview-panel") failed: element is rendered but covered by the modal <dialog#chat> within 5000ms`
 - With `--states` and no `--routes`, only the declared states are audited. Pass `--routes` as well to also audit plain page loads.
 - A malformed states file exits with code `2` before the browser starts. State names must be unique.
 - Not supported: hover, drag, file upload, key combinations (`Ctrl+A`), iframes, shadow DOM, and native `alert`/`confirm` dialogs.
 
-A working example is in [examples/states.example.json](./examples/states.example.json); `node "<skill-dir>/examples/serve-demo.mjs" 4173` serves the matching demo page.
+A working example is in [examples/states.example.json](./examples/states.example.json); `node "<skill-dir>/examples/serve-demo.mjs" 4173` serves the matching demo page. [examples/results.example.json](./examples/results.example.json) does the same for a result made in a chat dialog (`/results`; add `?bug=empty`, `modal`, `orphan` or `inert` to see each rule fail).
 
 ---
 
@@ -134,6 +139,55 @@ A working example is in [examples/states.example.json](./examples/states.example
 10. **`disabled_button_hint`** *(warning; error with `--strict`)*: disabled buttons in `<main>` (excluding pagination) must expose `title`, `aria-label`, or `aria-describedby` explaining why they are disabled.
 11. **`button_not_occluded`**: hit-tests the center of every visible, enabled, unclipped `<button>` and `<a href>` with `document.elementFromPoint(cx, cy)` to ensure no sticky header, overlay, or sibling covers it.
 12. **`no_dead_controls`**: verifies visible, enabled `<button>` and `<a>` elements have real wiring (`href`, form `submit`/`reset` inside `<form>`, interactive ARIA role/attributes, inline/React `__reactProps$` handlers, or native DOM event listeners inspected via CDP `DOMDebugger.getEventListeners`).
+13. **`no_empty_with_content`**: an empty-state element (class or `data-testid` holding `empty`, plus `--empty <csv>`) must not be visible while its parent holds content elements. Catches "No devices yet" left on a canvas that now shows devices. Opt out with `data-audit-ignore-empty`.
+14. **`content_not_covered`**: a content element must not be painted over by an overlay at 2 or more of 5 sample points. It reads the browser's own paint order with `elementsFromPoint` while pointer events are forced on and `inert` is lifted, so overlays with `pointer-events: none` or `inert` are found; `button_not_occluded` cannot see those. Only an overlay that paints counts (opaque background, background image, backdrop filter, `<img>`, `<video>`); a transparent wrapper does not.
+
+### Content, empty states and legal overlays
+
+- `--content <csv>` replaces the content list. Default: `.react-flow__node, tbody tr, [role="listitem"], article, [data-audit-content]`. Give the selectors of what the user came to see: nodes, rows, cards, chart marks.
+- `--empty <csv>` adds empty-state selectors.
+- `--overlay-allow <csv>` adds overlays that may cover content by design (a legend, a summary card at low zoom, a floating button). Built in: open dialogs, `[role="dialog|alertdialog|menu|listbox|tooltip|alert|status"]`, open popovers, React Flow controls, minimap and panels. Sticky elements and fixed bars at a screen edge are skipped. Nothing is allowed because its name holds `empty`.
+- A selector must not hold a comma of its own (`:is(a, b)`). A selector the browser rejects exits with code `2`.
+- With a modal open, rules 13 and 14 look only inside the topmost modal: the page behind it is inert.
+- Not seen by rule 14: content outside the viewport, overlays drawn by SVG, `<canvas>` or `::before`/`::after`, and one content element lying over another.
+
+---
+
+## Results made in a dialog, drawer or tab (orphan results, unbacked claims)
+
+A chat, a wizard or an import dialog often makes something that is shown somewhere else: a proposal on a canvas, a row in a table, a file in a list. Three things go wrong, and no geometry check finds the first two unless the states file says what the user must end up seeing:
+
+| Gap | Example | What finds it |
+|---|---|---|
+| Claim without a result | The AI says "created" but nothing was made | The page must show a count that comes from the tool calls, not from the AI text (for example "made 1 proposal"). Assert it with `expectVisible` |
+| Result without an entry | The chat is minimised and nothing on the page points to the pending result | `expectVisible` on the entry after the container is closed |
+| Result behind the container | "Open preview" changes the canvas but the modal chat stays on top | `expectHidden` on the open container, then `expectVisible` on the result |
+| Result under an overlay | The preview is drawn, with the empty-state card still on top | Rules 13 and 14, once the state is reached |
+
+When a change touches anything made inside a closable container, the states file MUST hold, for each such result:
+
+1. The steps that make the result (against a mock backend when it needs an AI or a slow job).
+2. The step that leaves the container the way a user does: the action that shows the result, and also plain closing (minimise, Esc).
+3. `expectHidden` on the open container when the action is meant to close it.
+4. `expectVisible` on the result, or on the entry that leads to it, in the main page.
+5. Each path that opens the result twice in a row (a second result while the first is still shown): state that goes from "open" to "open" does not fire effects keyed on the change.
+
+```json
+{
+  "name": "preview-lands-on-the-canvas",
+  "route": "/results",
+  "steps": [
+    { "click": "#open-chat" },
+    { "click": "#generate" },
+    { "click": "#preview" },
+    { "expectHidden": "#chat[open]" },
+    { "expectVisible": "#preview-panel" },
+    { "expectVisible": ".node" }
+  ]
+}
+```
+
+The checks only cover the journeys written down. A journey nobody wrote is not checked.
 
 ---
 

@@ -1,0 +1,29 @@
+{
+  "states": [
+    {
+      "name": "preview-lands-on-the-canvas",
+      "route": "/results",
+      "steps": [
+        { "click": "#open-chat" },
+        { "waitFor": "#chat[open]" },
+        { "click": "#generate" },
+        { "click": "#preview" },
+        { "expectHidden": "#chat[open]" },
+        { "expectVisible": "#preview-panel" },
+        { "expectVisible": ".node" }
+      ]
+    },
+    {
+      "name": "minimized-chat-leaves-an-entry",
+      "route": "/results",
+      "steps": [
+        { "click": "#open-chat" },
+        { "waitFor": "#chat[open]" },
+        { "click": "#generate" },
+        { "click": "#minimize" },
+        { "expectHidden": "#chat[open]" },
+        { "expectVisible": "#open-pending" }
+      ]
+    }
+  ]
+}

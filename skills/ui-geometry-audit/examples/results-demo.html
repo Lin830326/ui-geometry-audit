@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ui-audit result visibility demo</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font-family: system-ui, sans-serif; margin: 0; }
+  header, main { padding: 16px; }
+  button, input { font: inherit; padding: 6px 10px; }
+  [hidden] { display: none !important; }
+  .canvas { position: relative; height: 420px; margin: 12px 0; border: 1px solid #888; overflow: hidden; }
+  .node { position: absolute; box-sizing: border-box; width: 160px; height: 80px; padding: 8px; border: 2px solid #333; border-radius: 8px; background: #d8f0e0; color: #111; }
+  #node-a { left: 8px; top: 8px; }
+  #node-b { left: calc(50% - 80px); top: calc(50% - 40px); }
+  #node-c { right: 8px; bottom: 8px; }
+  /* Like many apps: a transparent full-size wrapper that takes no pointer events, with an opaque card inside. */
+  .empty-guide { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; }
+  .empty-card { width: 320px; max-width: 90%; padding: 16px; border: 1px solid #333; border-radius: 12px; background: #fff; color: #111; }
+  .empty-card h2 { margin: 0; font-size: 18px; }
+  .legend { position: absolute; left: 8px; top: 8px; width: 140px; height: 70px; padding: 4px 8px; box-sizing: border-box; background: #fff; color: #111; }
+  .veil { position: absolute; inset: 0; background: #fff; }
+  #chat { width: 90vw; height: 70vh; }
+</style>
+</head>
+<body>
+<header><strong>Result visibility demo</strong></header>
+<main>
+  <!--
+    A chat in a modal dialog makes a result; the result is shown on the canvas behind the dialog.
+    Without ?bug the page is correct. Defects, comma-separated in ?bug=:
+      empty   the empty-state card stays when the canvas has nodes
+      modal   "Open preview" leaves the chat open, so the canvas changes behind it
+      orphan  after "Minimize" nothing on the page points to the result
+      inert   an opaque overlay marked inert covers the nodes
+    ?extra=legend adds a legend over one node: allowed only with --overlay-allow .legend
+  -->
+  <p id="pending" hidden><button id="open-pending" type="button">1 result waiting: open preview</button></p>
+  <section id="canvas" class="canvas" aria-label="Canvas">
+    <div id="guide" class="empty-guide"><div class="empty-card"><h2>No devices yet</h2></div></div>
+  </section>
+  <aside id="preview-panel" hidden>
+    <h2>Preview</h2>
+    <button id="close-preview" type="button">Close preview</button>
+  </aside>
+  <button id="open-chat" type="button" aria-haspopup="dialog">AI chat</button>
+
+  <dialog id="chat" aria-label="AI chat">
+    <p id="reply">Ask for a flow sheet.</p>
+    <button id="generate" type="button">Generate</button>
+    <button id="preview" type="button" hidden>Open preview</button>
+    <button id="rename" type="button">Rename</button>
+    <button id="minimize" type="button">Minimize</button>
+    <dialog id="rename-dialog" aria-label="Rename chat">
+      <form method="dialog">
+        <label for="title">Title</label>
+        <input id="title" name="title" type="text">
+        <button type="submit">Save</button>
+      </form>
+    </dialog>
+  </dialog>
+</main>
+<script>
+  const params = new URLSearchParams(location.search);
+  const bugs = new Set((params.get('bug') || '').split(',').filter(Boolean));
+  const byId = (id) => document.getElementById(id);
+  const chat = byId('chat');
+  const canvas = byId('canvas');
+
+  function showPreview() {
+    for (const [id, text] of [['node-a', 'Feed tank'], ['node-b', 'Reactor'], ['node-c', 'Filter']]) {
+      if (byId(id)) continue;
+      const node = document.createElement('article');
+      node.id = id;
+      node.className = 'node';
+      node.textContent = text;
+      canvas.insertBefore(node, byId('guide')); // before the guide, so the guide is painted over the nodes
+    }
+    byId('guide').hidden = !bugs.has('empty');
+    if (bugs.has('inert') && !canvas.querySelector('.veil')) {
+      const veil = document.createElement('div');
+      veil.className = 'veil';
+      veil.inert = true;
+      canvas.appendChild(veil);
+    }
+    if (params.get('extra') === 'legend' && !canvas.querySelector('.legend')) {
+      const legend = document.createElement('div');
+      legend.className = 'legend';
+      legend.textContent = 'Legend';
+      canvas.appendChild(legend);
+    }
+    byId('preview-panel').hidden = false;
+    byId('pending').hidden = true;
+    if (!bugs.has('modal') && chat.open) chat.close();
+  }
+
+  byId('open-chat').addEventListener('click', () => chat.showModal());
+  byId('generate').addEventListener('click', () => {
+    byId('reply').textContent = 'Made a flow sheet with 3 devices.';
+    byId('preview').hidden = false;
+    byId('pending').hidden = bugs.has('orphan');
+  });
+  byId('preview').addEventListener('click', showPreview);
+  byId('open-pending').addEventListener('click', showPreview);
+  byId('close-preview').addEventListener('click', () => { byId('preview-panel').hidden = true; });
+  byId('rename').addEventListener('click', () => byId('rename-dialog').showModal());
+  byId('minimize').addEventListener('click', () => chat.close());
+</script>
+</body>
+</html>
