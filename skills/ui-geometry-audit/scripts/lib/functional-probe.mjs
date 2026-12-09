@@ -20,6 +20,22 @@ const JSON_ERROR_BODY_RE =
   /"(?:error|errors|errCode|fault)"\s*:\s*(?!null\b|false\b|\[\s*\]|""\s*)|"(?:ok|success)"\s*:\s*false\b/i;
 
 /**
+ * 判斷是否為前端框架內部預載／熱更新請求（例如 Next.js App Router ?_rsc=、/_next/），
+ * 此類請求失敗時框架會靜默降級導頁，不應當作業務 API 錯誤或故障注入目標。
+ */
+export function isFrameworkInternalUrl(rawUrl) {
+  const url = String(rawUrl ?? '');
+  return (
+    /\/_next\//i.test(url) ||
+    /[?&]_rsc=/i.test(url) ||
+    /__nextjs/i.test(url) ||
+    /\.hot-update\./i.test(url) ||
+    /\/__vite/i.test(url) ||
+    /\/favicon\.ico(?:[?#]|$)/i.test(url)
+  );
+}
+
+/**
  * 預設高風險破壞性控制項護欄關鍵字（刪除／清空／登出／付款），避免主動點擊誤刪本機開發資料庫或中途登出。
  */
 export const DEFAULT_DESTRUCTIVE_RE =
@@ -368,13 +384,16 @@ class CausalTelemetryTracker {
 
   /**
    * 自適應因果靜止屏障：等待非串流 HTTP 請求全部結束、回應內文讀畢，且雙重 rAF + DOM 變動沉澱。
+   * 當網路已完全靜止超過 animationCutoffMs（預設 650ms）時不再被 Framer Motion 等持續動畫鎖死至 maxWaitMs。
    */
-  async awaitQuiescence({ quietWindowMs = 200, maxWaitMs = 5500 } = {}) {
+  async awaitQuiescence({ quietWindowMs = 200, maxWaitMs = 5500, animationCutoffMs = 650 } = {}) {
     const deadline = performance.now() + maxWaitMs;
+    const effectiveCutoff = Math.max(quietWindowMs * 3, animationCutoffMs);
     while (performance.now() < deadline) {
       const blockingFlights = [...this.inFlight.values()].filter((r) => !r.isStreaming).length;
       const netQuietFor = performance.now() - this.lastNetworkActivityAt;
       if (blockingFlights === 0 && netQuietFor >= quietWindowMs) {
+        if (netQuietFor >= effectiveCutoff) break;
         try {
           const domQuiet = await this.cdp.evalJsonSafe(
             `new Promise((resolve) => {
@@ -555,6 +574,14 @@ const PAGE_INTERACTIVE_SNAPSHOT_EXPR = `(() => {
       (inputType === 'submit' ||
         /(?:save|submit|create|add|update|delete|remove|confirm|apply|checkout|pay|order|post|儲存|送出|新增|建立|更新|刪除|確認|套用|結帳|下單)/i.test(label));
 
+    const inDialog = openDialogs.length > 0;
+    const inMain = !inDialog && Boolean(el.closest('main, [role="main"]'));
+    const inSidebarNav = !inDialog && !inMain && Boolean(el.closest('nav, aside, [role="navigation"]'));
+    const inChrome = !inDialog && !inMain && (inSidebarNav || Boolean(el.closest('header, footer, [role="banner"]')));
+    const region = inDialog ? 'dialog' : inMain ? 'main' : inChrome ? 'chrome' : 'body';
+    // 優先級：dialog(0) -> main 按鈕/Tab(1) -> main 連結(2) -> body(3) -> header/chrome 按鈕(4)
+    const priority = inDialog ? 0 : inMain ? (tag === 'a' ? 2 : 1) : inChrome ? 4 : 3;
+
     clickables.push({
       controlKey,
       tag,
@@ -564,11 +591,22 @@ const PAGE_INTERACTIVE_SNAPSHOT_EXPR = `(() => {
       href: tag === 'a' ? (el.getAttribute('href') || '').trim() : '',
       hasDownload: el.hasAttribute('download'),
       isMutatingCandidate,
+      region,
+      inSidebarNav,
+      priority,
       cx: Math.round(cx * 10) / 10,
       cy: Math.round(cy * 10) / 10,
       formIdx: el.form ? [...document.querySelectorAll('form')].indexOf(el.form) : -1,
     });
   }
+
+  // 若頁面存在 <main>，跳過 <nav>/<aside> 側邊欄導覽連結（避免把互動步數浪費在跳頁），並依業務優先級穩定排序
+  const hasMainRegion = Boolean(document.querySelector('main, [role="main"]'));
+  const filteredClickables = clickables
+    .filter((c) => !(hasMainRegion && c.inSidebarNav && c.tag === 'a'))
+    .map((c, idx) => ({ ...c, _ord: idx }))
+    .sort((a, b) => (a.priority - b.priority) || (a._ord - b._ord))
+    .map(({ _ord, ...rest }) => rest);
 
   return {
     url: window.location.href,
@@ -582,7 +620,7 @@ const PAGE_INTERACTIVE_SNAPSHOT_EXPR = `(() => {
     formValiditySig,
     storageRaw,
     alangBindings,
-    clickables,
+    clickables: filteredClickables,
     formFields,
     mutationSeq: window.__ugaMutationSeq || 0,
     clipboardWrites: window.__ugaClipboardWrites || 0,
@@ -727,7 +765,9 @@ export async function runFunctionalAuditOnRoute(
     const failedReqs = [
       ...extraFailedReqs,
       ...telemetry.requests.filter(
-        (r) => r.failed || (r.status ?? 0) >= 400 || JSON_ERROR_BODY_RE.test(r.bodySnippet ?? ''),
+        (r) =>
+          !isFrameworkInternalUrl(r.url) &&
+          (r.failed || (r.status ?? 0) >= 400 || JSON_ERROR_BODY_RE.test(r.bodySnippet ?? '')),
       ),
     ];
     if (failedReqs.length === 0) return { hasFailures: false, failedReqs };
@@ -949,9 +989,10 @@ export async function runFunctionalAuditOnRoute(
           }
         }
 
-        // 記錄可供 Phase B 對抗壓測（雙擊競態、HTTP 500 故障注入）的控制項
+        // 記錄可供 Phase B 對抗壓測（雙擊競態、HTTP 500 故障注入）的控制項（排除 Next.js _rsc 等框架預載）
         const apiCalls2xx = telemetry.requests.filter(
           (r) =>
+            !isFrameworkInternalUrl(r.url) &&
             !r.failed &&
             (r.status ?? 0) >= 200 &&
             (r.status ?? 0) < 300 &&
@@ -1013,14 +1054,15 @@ export async function runFunctionalAuditOnRoute(
           queue.push({ stateHash: postState.stateHash, replayPath: [...currentNode.replayPath, activeCtrl.controlKey] });
         }
 
-        // 若點擊觸發同源路由跳轉，順帶檢驗 history.back() / forward() 是否導致白屏或崩潰（O6）
+        // 若點擊觸發同源路由跳轉，順帶檢驗 history.back() 是否導致白屏或崩潰（排除退回 about:blank 的歷史下溢）
         if (postState.url !== preState.url && postState.url.startsWith(targetOrigin)) {
           tracker.beginEpoch();
           await cdp.evalJsonSafe('window.history.back()').catch(() => {});
           await waitForPageReady(cdp, { waitMs: 200, timeoutMs: 5000 });
           const backTel = await tracker.awaitQuiescence({ quietWindowMs: 150, maxWaitMs: 3000 });
           const backState = await captureCanonicalState();
-          if (backTel.uncaughtExceptions.length > 0 || backState.bodyTextLen === 0) {
+          const blankOnSameOrigin = backState.url.startsWith(targetOrigin) && backState.bodyTextLen === 0;
+          if (backTel.uncaughtExceptions.length > 0 || blankOnSameOrigin) {
             addViolation(
               'functional_runtime_crash',
               'error',

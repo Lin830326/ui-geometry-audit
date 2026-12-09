@@ -11,7 +11,7 @@ description: >-
   declaring any frontend or full-stack UI work finished.
 ---
 
-# UI Geometry, Visibility & Adversarial Functional Audit (`ui-geometry-audit` v0.3.0)
+# UI Geometry, Visibility & Adversarial Functional Audit (`ui-geometry-audit` v0.3.1)
 
 Verify real web application usability **without screenshots or VLM Computer Use loops**, combining:
 
