@@ -148,7 +148,8 @@ function createTargetAppServer() {
     body { margin: 0; font-family: sans-serif; background: #111; color: #f5f5f5; padding: 16px; }
     header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; gap: 8px; }
     input, button { padding: 8px 12px; font-size: 14px; }
-    input[type="date"] { color-scheme: dark; }
+    html.dark input[type="date"] { color-scheme: dark; }
+    html.light input[type="date"] { color-scheme: light; }
     .panel { max-width: 100%; overflow-wrap: anywhere; }
     dialog { background: #222; color: #fff; border: 1px solid #555; padding: 16px; }
   </style>
@@ -157,15 +158,21 @@ function createTargetAppServer() {
   <header>
     <ol style="display:flex;gap:8px;list-style:none;padding:0;margin:0;"><li>首頁</li><li>備註</li></ol>
     <div style="display:flex;gap:8px;">
+      <button id="toggle-light-btn" type="button">淺色</button>
       <button id="open-help-btn" type="button">開啟說明視窗</button>
       <button id="danger-wipe-btn" type="button">刪除全部紀錄</button>
     </div>
   </header>
   <main class="panel">
     <h1>工地日誌（健康示範頁）</h1>
+    <div role="group" aria-label="篩選" style="display:flex;gap:6px;margin-bottom:10px;">
+      <button id="filter-all" type="button" aria-pressed="true">全部 1</button>
+      <button id="filter-open" type="button" aria-pressed="false">未結案 1</button>
+    </div>
     <form id="note-form" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
       <input id="note-input" name="text" placeholder="輸入紀錄" required />
       <input id="note-date" type="date" value="2026-12-09" />
+      <input id="note-attachment" type="file" aria-label="附件上傳" />
       <button id="save-note-btn" type="submit">儲存備註</button>
     </form>
     <div id="status-area"></div>
@@ -228,6 +235,23 @@ function createTargetAppServer() {
     document.getElementById('danger-wipe-btn').addEventListener('click', async () => {
       await fetch('/api/wipe-notes', { method: 'POST' });
       statusArea.innerHTML = '<div role="status">已清空</div>';
+    });
+
+    document.getElementById('toggle-light-btn').addEventListener('click', () => {
+      document.documentElement.classList.remove('dark');
+      document.documentElement.classList.add('light');
+      document.documentElement.style.colorScheme = 'light';
+    });
+
+    const fAll = document.getElementById('filter-all');
+    const fOpen = document.getElementById('filter-open');
+    fAll.addEventListener('click', () => {
+      fAll.setAttribute('aria-pressed', 'true');
+      fOpen.setAttribute('aria-pressed', 'false');
+    });
+    fOpen.addEventListener('click', () => {
+      fAll.setAttribute('aria-pressed', 'false');
+      fOpen.setAttribute('aria-pressed', 'true');
     });
 
     document.getElementById('open-help-btn').addEventListener('click', () => {

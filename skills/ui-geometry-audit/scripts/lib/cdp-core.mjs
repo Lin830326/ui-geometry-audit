@@ -225,7 +225,7 @@ export class CdpClient {
    * 針對表單控制項填入指定測試值（支援 text/number/email/date/textarea/select/checkbox/radio）。
    */
   async fillControlValue(control, value) {
-    if (!control) return;
+    if (!control || control.inputType === 'file' || control.readOnly) return;
     if (control.tag === 'select') {
       await this.evalJsonSafe(`(() => {
         const el = document.querySelector(${JSON.stringify(`[data-uga-field="${control.fieldIndex}"]`)});
@@ -481,8 +481,21 @@ export const GEOMETRY_AUDIT_EXPRESSION = `(theme) => {
     }
   }
 
-  // 5. Dark mode native date picker color-scheme check
-  const darkActive = theme === 'dark' || (theme === 'auto' && (document.documentElement.classList.contains('dark') || matchMedia('(prefers-color-scheme: dark)').matches));
+  // 5. Dark mode native date picker color-scheme check (respects explicit light theme switch when theme === 'auto')
+  const rootEl = document.documentElement;
+  const rootCs = (getComputedStyle(rootEl).colorScheme || '').trim();
+  const explicitLight =
+    rootEl.classList.contains('light') ||
+    rootEl.getAttribute('data-theme') === 'light' ||
+    rootCs === 'light';
+  const darkActive =
+    theme === 'dark' ||
+    (theme === 'auto' &&
+      !explicitLight &&
+      (rootEl.classList.contains('dark') ||
+        rootEl.getAttribute('data-theme') === 'dark' ||
+        rootCs.includes('dark') ||
+        matchMedia('(prefers-color-scheme: dark)').matches));
   if (darkActive) {
     for (const inp of document.querySelectorAll('input[type="date"]')) {
       if (!visible(inp)) continue;

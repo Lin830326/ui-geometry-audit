@@ -539,17 +539,19 @@ const PAGE_INTERACTIVE_SNAPSHOT_EXPR = `(() => {
     ).trim().slice(0, 60);
 
     const isField =
-      (tag === 'input' && !['submit', 'button', 'reset'].includes(inputType)) ||
+      (tag === 'input' && !['submit', 'button', 'reset', 'file', 'image', 'color'].includes(inputType)) ||
       tag === 'textarea' ||
       tag === 'select';
 
     if (isField) {
+      if (el.readOnly) continue;
       const fieldIndex = formFields.length;
       el.setAttribute('data-uga-field', String(fieldIndex));
       formFields.push({
         fieldIndex,
         tag,
         inputType,
+        readOnly: !!el.readOnly,
         name: el.getAttribute('name') || el.id || '',
         label,
         value: 'value' in el ? String(el.value ?? '') : '',
@@ -562,6 +564,9 @@ const PAGE_INTERACTIVE_SNAPSHOT_EXPR = `(() => {
       });
       continue;
     }
+
+    // 排除非互動型特殊 input（如 <input type="file"> / color / image）
+    if (tag === 'input' && ['file', 'image', 'color'].includes(inputType)) continue;
 
     const baseSig = scopePrefix + '::' + tag + '::' + role + '::' + label;
     const occ = labelCounts.get(baseSig) || 0;
@@ -582,6 +587,14 @@ const PAGE_INTERACTIVE_SNAPSHOT_EXPR = `(() => {
     // 優先級：dialog(0) -> main 按鈕/Tab(1) -> main 連結(2) -> body(3) -> header/chrome 按鈕(4)
     const priority = inDialog ? 0 : inMain ? (tag === 'a' ? 2 : 1) : inChrome ? 4 : 3;
 
+    const ariaSelected = el.getAttribute('aria-selected') === 'true';
+    const ariaCurrent = ['page', 'true', 'step'].includes(el.getAttribute('aria-current') || '');
+    // 同群組內多顆 aria-pressed 篩選膠囊鈕中，已處於選中態的那一顆再點一次原本就屬冪等無變化（獨立單顆開關仍保留測試）
+    const groupPressed =
+      el.getAttribute('aria-pressed') === 'true' &&
+      Boolean(el.parentElement && el.parentElement.querySelectorAll('[aria-pressed]').length > 1);
+    const alreadySelected = ariaSelected || ariaCurrent || groupPressed;
+
     clickables.push({
       controlKey,
       tag,
@@ -593,6 +606,7 @@ const PAGE_INTERACTIVE_SNAPSHOT_EXPR = `(() => {
       isMutatingCandidate,
       region,
       inSidebarNav,
+      alreadySelected,
       priority,
       cx: Math.round(cx * 10) / 10,
       cy: Math.round(cy * 10) / 10,
@@ -600,10 +614,10 @@ const PAGE_INTERACTIVE_SNAPSHOT_EXPR = `(() => {
     });
   }
 
-  // 若頁面存在 <main>，跳過 <nav>/<aside> 側邊欄導覽連結（避免把互動步數浪費在跳頁），並依業務優先級穩定排序
+  // 若頁面存在 <main>，跳過 <nav>/<aside> 側邊欄導覽連結，並跳過同群組已選中的分頁/篩選膠囊鈕，依業務優先級穩定排序
   const hasMainRegion = Boolean(document.querySelector('main, [role="main"]'));
   const filteredClickables = clickables
-    .filter((c) => !(hasMainRegion && c.inSidebarNav && c.tag === 'a'))
+    .filter((c) => !c.alreadySelected && !(hasMainRegion && c.inSidebarNav && c.tag === 'a'))
     .map((c, idx) => ({ ...c, _ord: idx }))
     .sort((a, b) => (a.priority - b.priority) || (a._ord - b._ord))
     .map(({ _ord, ...rest }) => rest);
@@ -820,7 +834,7 @@ export async function runFunctionalAuditOnRoute(
     await waitForPageReady(cdp, { waitMs, timeoutMs: 8000 });
 
     const baselineState = await captureCanonicalState();
-    const baselineGeom = await evaluatePageGeometry(cdp, theme, visibilityOptions);
+    const baselineGeom = await evaluatePageGeometry(cdp, 'auto', visibilityOptions);
     const baselineGeomKeys = new Set(baselineGeom.violations.map((v) => `${v.rule}::${v.detail}`));
 
     // 若頁面初始已帶有 A-Lang 計算輸出，先行驗證靜態初始化計算是否正確
@@ -891,7 +905,7 @@ export async function runFunctionalAuditOnRoute(
           preState = await captureCanonicalState();
         }
         const activeCtrl = preState.clickables.find((c) => c.controlKey === ctrlKey) ?? preCtrl;
-        const preGeom = await evaluatePageGeometry(cdp, theme, visibilityOptions);
+        const preGeom = await evaluatePageGeometry(cdp, 'auto', visibilityOptions);
         const preGeomKeys = new Set([...baselineGeomKeys, ...preGeom.violations.map((v) => `${v.rule}::${v.detail}`)]);
         // 在 preGeom（含 visibility.mjs 暫時性 pointer-events 檢測）結束後重新校準 mutationSeq，避免將審查本身誤判為點擊反應
         preState.mutationSeq = await cdp.evalJsonSafe('window.__ugaMutationSeq || 0').catch(() => preState.mutationSeq);
@@ -976,8 +990,8 @@ export async function runFunctionalAuditOnRoute(
           }
         }
 
-        // O7：動態互動後之幾何、遮擋、結果可見度與新出現空殼按鈕回歸檢查
-        const postGeom = await evaluatePageGeometry(cdp, theme, visibilityOptions);
+        // O7：動態互動後之幾何、遮擋、結果可見度與新出現空殼按鈕回歸檢查（使用 'auto' 隨頁面當下實際暗/亮主題判定）
+        const postGeom = await evaluatePageGeometry(cdp, 'auto', visibilityOptions);
         for (const v of postGeom.violations) {
           const vk = `${v.rule}::${v.detail}`;
           if (!preGeomKeys.has(vk)) {
@@ -1203,11 +1217,11 @@ export async function runFunctionalAuditOnRoute(
           (f) => f.tag !== 'select' && f.inputType !== 'checkbox' && f.inputType !== 'radio' && f.inputType !== 'date',
         );
         if (textOrNumFields.length > 0) {
-          const preFuzzGeom = await evaluatePageGeometry(cdp, theme, visibilityOptions);
+          const preFuzzGeom = await evaluatePageGeometry(cdp, 'auto', visibilityOptions);
           const preFuzzKeys = new Set(preFuzzGeom.violations.map((v) => `${v.rule}::${v.detail}`));
           await autoFillFields(textOrNumFields, 'adversarial');
           await delay(120);
-          const postFuzzGeom = await evaluatePageGeometry(cdp, theme, visibilityOptions);
+          const postFuzzGeom = await evaluatePageGeometry(cdp, 'auto', visibilityOptions);
           for (const v of postFuzzGeom.violations) {
             if (!preFuzzKeys.has(`${v.rule}::${v.detail}`) && v.rule === 'no_horizontal_overflow') {
               addViolation(
