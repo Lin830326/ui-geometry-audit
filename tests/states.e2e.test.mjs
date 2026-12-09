@@ -32,13 +32,23 @@ test('--states end to end', { timeout: 120_000 }, async (t) => {
     rmSync(dir, { recursive: true, force: true });
   });
 
-  await t.test('without --states the hidden dead button is not seen', async () => {
-    const { code, stdout } = await audit(['--url', url, '--json']);
-    const report = JSON.parse(stdout);
-    assert.equal(code, 0);
-    assert.equal(report.ok, true);
-    assert.equal(report.checks, 3);
-    assert.ok(report.reports.every((r) => !('state' in r)));
+  await t.test('without --states: --static-only misses the hidden dead button, while default active mode finds it automatically', async () => {
+    const staticRes = await audit(['--url', url, '--static-only', '--json']);
+    const staticReport = JSON.parse(staticRes.stdout);
+    assert.equal(staticRes.code, 0);
+    assert.equal(staticReport.ok, true);
+    assert.equal(staticReport.checks, 3);
+    assert.ok(staticReport.reports.every((r) => !('state' in r)));
+
+    const activeRes = await audit(['--url', url, '--json']);
+    const activeReport = JSON.parse(activeRes.stdout);
+    assert.equal(activeRes.code, 1);
+    assert.equal(activeReport.ok, false);
+    const funcErrors = activeReport.functionalReports?.[0]?.errors ?? [];
+    assert.ok(
+      funcErrors.some((e) => /Export CSV/.test(e.detail)),
+      `Expected default active probe to discover hidden "Export CSV" defect, got: ${JSON.stringify(funcErrors)}`,
+    );
   });
 
   await t.test('example file: dialog state passes, tab state exposes the dead button', async () => {

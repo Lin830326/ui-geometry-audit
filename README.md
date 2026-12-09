@@ -2,7 +2,7 @@
 
 <h1>ui-geometry-audit</h1>
 
-<p><b>Zero-dependency headless UI geometry, hit-test, and control-wiring audit for AI coding agents.</b></p>
+<p><b>Zero-dependency, screenshot-free UI geometry, result-visibility, declared-state &amp; non-Computer-Use adversarial functional auditor for AI coding agents.</b></p>
 
 <div align="center">
 <details><summary><b>Read this in other languages</b></summary>
@@ -17,24 +17,26 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-blue" alt="License: Apache-2.0"/></a>
   <a href="LICENSE-MIT"><img src="https://img.shields.io/badge/License-MIT-green" alt="License: MIT"/></a>
   <a href="skills/ui-geometry-audit/SKILL.md"><img src="https://img.shields.io/badge/Deps-0%20npm-0b7285" alt="Zero Dependencies"/></a>
-  <a href="https://github.com/Graphify-Labs/graphify"><img src="https://img.shields.io/badge/Pairs%20with-%2Fgraphify-118d4f" alt="Pairs with /graphify"/></a>
+  <a href="https://github.com/Graphify-Labs/graphify"><img src="https://img.shields.io/badge/Pairs%20with-%2Fgraphify%20%2B%20A--Lang-118d4f" alt="Pairs with /graphify and A-Lang"/></a>
 </p>
 
-<p><b>Screenshot-free UI/UX verification for agents and humans.</b><br/>
-Turn rendered DOM coordinates, CSS computed styles, <code>elementFromPoint</code> hit-testing, and CDP event-listener telemetry into an automated PASS/FAIL gate before your coding agent says "it looks good."</p>
+<p><b>Stop shipping AI-coded apps that "pass tests" yet break the moment a real human clicks around.</b><br/>
+Combine 14 rendered DOM geometry, occlusion &amp; result-visibility invariants with <b>8 non-Computer-Use active adversarial oracles</b> (real CDP hardware clicks, hard-reload persistence checks, rapid double-click race tests, HTTP 500 fault injection, and raw <code>int64</code> precision checks) plus scripted <code>--states</code> journeys — without vision loops or screenshots.</p>
 
 </div>
 
 ---
 
-Run `ui-geometry-audit` against your local dev or production build and it inspects the real rendered browser DOM across desktop, mobile, dark mode, and light mode — catching layout bugs **without passing screenshots through a vision loop**.
+AI coding agents notoriously only test the happy path they just wrote. Run `ui-geometry-audit` against your local dev or staging server and it audits the real rendered Chromium DOM over raw CDP — catching layout bugs, covered content, and fake/broken interactions **without passing screenshots through a vision model**:
 
-- **Zero npm dependencies, fully local.** Uses Node >= 24's built-in `WebSocket` and `fetch` over Chrome DevTools Protocol (CDP) against your existing Chrome or Edge binary. Nothing is uploaded, and no Playwright/Puppeteer install is required.
-- **Physical geometry, not guesswork.** Measures `scrollWidth` overflow, header child collision, wrapped selects, dark-mode `input[type="date"]` color-scheme, Recharts sparse bar sizing, and unresolved i18n keys mathematically.
-- **Live occlusion & dead-button probing.** Hit-tests every visible enabled control with `document.elementFromPoint(cx, cy)` and checks React `__reactProps$` handlers + CDP `DOMDebugger.getEventListeners` so "cooked but unplated" dead buttons fail CI instead of reaching users.
+- **Zero npm dependencies, pure scripts, 100% local.** Runs on Node >= 24's built-in `WebSocket` and `fetch` against your existing Chrome or Edge binary. No `package.json`, no Playwright/Puppeteer install, no data uploaded.
+- **Full adversarial suite ON by default (safe for dev DBs).** By default, `ui-audit.mjs` runs all 14 static geometry/visibility/wiring checks **plus** active clicking, reload persistence verification, double-submit race probing, and HTTP 500 fault injection — while **automatically skipping destructive buttons** (delete / clear-all / logout / payment) unless you pass `--allow-destructive`. Pass `--static-only` for a fast passive CSS/layout sweep.
+- **Catches what passive checks miss.** Even if a button has a real `onClick` listener, `ui-geometry-audit` clicks it for real to catch no-op handlers, forgotten `if (!res.ok)` error handling (via live CDP `Fetch` HTTP 500 fault injection!), frontend-only `useState` persistence that vanishes on reload, unprotected double-submit races, `int64` Snowflake precision loss, and modals/tabs that overflow or reveal dead buttons once opened.
+- **Scripted `--states` & result visibility.** Declare multi-step user journeys (`click`, `fill`, `press`, `waitFor`, `expectVisible`, `expectHidden`) to verify results created inside dialogs, drawers, or chat panels actually reach the screen uncovered (`no_empty_with_content`, `content_not_covered`).
+- **Auto-pairs with `alang` & `/graphify` (optional).** If your repo contains `specs/*.alang` (or `.alir`) and `alang` is installed locally, `ui-audit.mjs` automatically verifies 128-bit fixed-point calculations and business rules — and can sign an Ed25519 `verifier` Capability Token (`--sign-token`) only when the full browser audit passes.
 
 > [!NOTE]
-> **Best paired with [`/graphify`](https://github.com/Graphify-Labs/graphify):** Use `/graphify . --directed` to inspect static wiring (button handlers &rarr; API helpers &rarr; backend routes), and run `ui-geometry-audit --strict` to verify live rendered physics and clickability. Together they give coding agents full static + runtime UI confidence without screenshots. *(This is an independent community-built tool, not affiliated with or endorsed by Graphify Labs.)*
+> **The Non-Visual Verification Trinity:** Use [`/graphify`](https://github.com/Graphify-Labs/graphify) (`--directed`) for **static circuit wiring**, `specs/*.alang` for **formal math & business rule truth**, and `ui-geometry-audit --strict` for **live browser physics, result visibility & adversarial interaction verification**. *(Independent community-built tool, not affiliated with or endorsed by Graphify Labs.)*
 
 ---
 
@@ -61,46 +63,58 @@ git clone https://github.com/Lin830326/ui-geometry-audit.git
 
 ### Run against any web app
 
-Start your frontend server (for example `http://127.0.0.1:3000`), then run:
+Start your local server (for example `http://127.0.0.1:3000`), then run:
 
 ```bash
+# Default: full geometry/visibility + active adversarial functional verification (safe guardrail ON)
 node skills/ui-geometry-audit/scripts/ui-audit.mjs \
   --url http://127.0.0.1:3000 \
   --routes "/,/dashboard,/settings" \
   --strict
+
+# Fast CSS/layout check only (skip active clicking, reload & fault injection)
+node skills/ui-geometry-audit/scripts/ui-audit.mjs \
+  --url http://127.0.0.1:3000 \
+  --routes "/,/settings" \
+  --static-only --strict
 ```
 
-**One script, three coding agents, any OS.** Works with Antigravity, Claude Code, and OpenAI Codex on Windows, macOS, and Linux.
+**One zero-dependency tool, three coding agents, any OS.** Works with Antigravity, Claude Code, and OpenAI Codex on Windows, macOS, and Linux.
 
 ---
 
 ## See it in action
 
-Running with `--strict --json` produces structured, deterministic telemetry your agent can fix in one closed loop:
+Running with `--strict --json` produces deterministic telemetry your coding agent can repair in a single closed loop:
 
 ```text
 $ node skills/ui-geometry-audit/scripts/ui-audit.mjs \
     --url http://127.0.0.1:3000 \
-    --routes "/,/orders,/settings" \
-    --strict --json
+    --routes "/orders" \
+    --strict
 
-ui-audit: ERR 1280x800 dark /orders [button_not_occluded] Occluded control "Confirm" at (412,188) hit by <div.sticky-backdrop>
-ui-audit: ERR 1280x800 dark /orders [no_dead_controls] Unwired control <button> "Export CSV" has no href, form submit, ARIA control, React handler, or DOM click listener
-ui-audit: ERR 390x844 dark /settings [no_horizontal_overflow] documentElement.scrollWidth=442 > innerWidth=390
-ui-audit: FAIL (9 checks, 3 errors, 0 warnings)
+ui-audit: ok  1280x800 dark /orders
+ui-audit: ok  1280x800 light /orders
+ui-audit: ok  390x844 dark /orders
+ui-audit: ERR adversarial /orders [dead_interaction_noop] Control <button> "Export CSV" produced zero DOM, AXTree, URL, storage, dialog, or network effect on real click
+ui-audit: ERR adversarial /orders [false_success_on_error] [Fault-Injected HTTP 500 on /api/orders] Control "Sync Settings" showed positive success feedback (["Saved!"]) despite failed API
+ui-audit: ERR adversarial /orders [ephemeral_state_evaporation] Control "Add Note" added UI content, but hard reload reverted state without persisting
+ui-audit: ERR adversarial /orders [double_submit_race] Rapid double-click (<10ms) on "Submit Order" fired 2 concurrent mutating requests without UI disable lock or shared Idempotency-Key
+ui-audit: inf adversarial /orders [guarded: skipped 1 destructive control(s)]
+ui-audit: FAIL (4 checks, 4 errors, 0 warnings)
 ```
 
-Once every invariant clears across `1280x800 dark`, `1280x800 light`, and `390x844 dark`:
+Once every static and adversarial invariant passes:
 
 ```text
-ui-audit: PASS (9 checks, 0 errors, 0 warnings)
+ui-audit: PASS (4 checks, 0 errors, 0 warnings)
 ```
 
 ---
 
-## What it checks
+## What it checks (22 deterministic invariants)
 
-14 invariants enforced directly inside real Chromium via CDP:
+### Part 1 — 14 Static Geometry, Theme, Occlusion, Result-Visibility & Wiring Rules
 
 | Rule | Severity | What it catches |
 |---|---|---|
@@ -112,61 +126,68 @@ ui-audit: PASS (9 checks, 0 errors, 0 warnings)
 | **`sparse_bar_not_oversized`** | `error` | Recharts `<Bar>` bars exceeding `45%` of SVG width on single-row datasets |
 | **`no_broken_images`** | `error` | Visible `<img>` elements with `naturalWidth === 0` |
 | **`no_raw_i18n_keys`** | `error` | Unresolved multi-segment i18n keys leaked into visible text |
-| **`zero_runtime_errors`** | `error` | `console.error`, uncaught exceptions, and unexpected HTTP `>= 400` network responses |
+| **`zero_runtime_errors`** | `error` | `console.error`, uncaught exceptions, and unexpected HTTP `>= 400` responses on load |
 | **`disabled_button_hint`** | `warning` *(error with `--strict`)* | Disabled buttons inside `<main>` (excluding pagination) lacking `title`, `aria-label`, or `aria-describedby` |
 | **`button_not_occluded`** | `error` | Visible enabled controls covered at their center `(cx, cy)` by overlays, sticky headers, or siblings via `document.elementFromPoint` |
 | **`no_dead_controls`** | `error` | Visible enabled `<button>` / `<a>` without valid `href`, form `submit`/`reset`, interactive ARIA attributes, React `__reactProps$` handlers, or CDP DOM listeners |
-| **`no_empty_with_content`** | `error` | An empty-state element ("No devices yet") visible while its parent holds content elements |
-| **`content_not_covered`** | `error` | A content element painted over by an overlay at 2 or more of 5 sample points, including overlays with `pointer-events: none` or `inert`, which `elementFromPoint` cannot see |
+| **`no_empty_with_content`** | `error` | Empty-state element (e.g. "No devices yet") left visible inside a parent that now contains content elements |
+| **`content_not_covered`** | `error` | Content element painted over by an opaque overlay at 2+ of 5 sample points (catches `pointer-events: none` and `inert` overlays missed by `elementFromPoint`) |
 
-With `--states`, an unmet `expectVisible` / `expectHidden` step adds `expect_visible_failed` / `expect_hidden_failed`.
+### Part 2 — 8 Active Non-Computer-Use Adversarial & Domain Oracles *(ON by default on routes)*
+
+| Oracle | Severity | What it catches |
+|---|---|---|
+| **`dead_interaction_noop`** | `error` | Wired buttons that do nothing on real hardware click (empty handlers, stale-closure early returns) |
+| **`silent_error_swallow`** | `error` | API failures (`HTTP >= 400`, network errors, error JSON) swallowed silently with zero visible alert or validation feedback |
+| **`false_success_on_error`** | `error` | Failed APIs — including **proactively injected HTTP 500 faults** on endpoints that only returned `200` — where the UI still shows "Saved!" / "Success" (forgotten `if (!res.ok)`) |
+| **`ephemeral_state_evaporation`** | `error` | Mutating actions that update local DOM/state and vanish upon `Page.reload({ ignoreCache: true })` (unpersisted mock state) |
+| **`double_submit_race`** | `error` | Rapid `<10ms` double-clicks firing duplicate concurrent `POST/PUT/PATCH/DELETE` requests without disabling the button or sharing an `Idempotency-Key` |
+| **`functional_runtime_crash`** | `error` | Uncaught exceptions, unhandled Promise rejections, or blank white-screen collapse after interaction or `history.back()` |
+| **`dynamic_geometry_regression`** | `error` | Rules 1–14 broken dynamically *after* opening modals/drawers/tabs or typing long boundary inputs |
+| **`int64_precision_drift` & `alang_domain_*`** | `error` | Raw JSON integers `> Number.MAX_SAFE_INTEGER` corrupted by JS `JSON.parse` (Snowflake IDs), plus optional `alang` 128-bit calculation drift & business rule bypass checks |
 
 ---
 
-## When to reach for `ui-geometry-audit`
+## CLI options
 
-| Situation | How to use it |
-|---|---|
-| Refactoring headers, sidebars, breadcrumbs, or tables | Run `--routes "..." --strict` across desktop & `390x844` mobile |
-| Dark/light theme overhaul or adding date/chart widgets | Audit `--themes dark,light` against 1-row sparse & long-UUID fixtures |
-| Suspect "dead" buttons or hidden overlay blockers | Let `button_not_occluded` + `no_dead_controls` probe every visible control |
-| End-to-end UI + API sanity check before pushing | Run `/graphify . --directed` for static wiring, then `ui-audit.mjs --strict` for live DOM verification |
+### Execution Modes & Safety Guardrails
+- *(default)*: Full static geometry + result-visibility matrix **plus** active adversarial functional verification on audited routes.
+- `--static-only`: Fast passive 14-rule geometry, visibility, occlusion & wiring check only.
+- `--no-adversarial`: Run static + active clicks & hard-reload persistence, skipping double-click race, HTTP 500 fault injection & boundary fuzzing.
+- `--max-steps <n>`: Maximum interactive actions per route (default `20`).
+- **Destructive Safety Guardrail *(ON by default)***: Automatically skips clicking delete / clear-all / logout / payment buttons while still inspecting their layout & wiring passively.
+  - `--allow-destructive`: Click all controls including destructive buttons (for resettable test DBs).
+  - `--deny-labels <csv>`: Extra comma-separated button/link labels to skip clicking.
 
----
-
-## 4-state edge checklist & CLI flags
-
-For maximum signal, seed your test or mock backend with all 4 edge states:
-
-1. **0-row empty state** — honest empty copy (never claims "all clear" when nothing exists).
-2. **1-row sparse state** — catches oversized single bars (`maxBarSize`) and invisible single-point dots.
-3. **Long text / UUID state** — verifies table truncation (`truncate` + `title`) without horizontal overflow.
-4. **Narrow mobile (`390x844`) + Dark mode** — audited by default in the matrix.
-
-### CLI options
-
+### Target, Declared States & Result Visibility
 - `--url <origin>`: target running server URL (required).
-- `--routes <csv>`: comma-separated paths to audit (default `/`).
+- `--routes <csv>`: comma-separated paths to audit (default `/`; omitted when only `--states` is passed).
+- `--states <file.json>`: declared screen states (`click`, `fill`, `press`, `waitFor`, `expectVisible`, `expectHidden`).
+- `--step-timeout <ms>`: per-step timeout for `--states` (default `5000`).
+- `--content <csv>`, `--empty <csv>`, `--overlay-allow <csv>`: selectors for rules 13 and 14.
 - `--viewports <csv>`: `WxH` list (default `1280x800,390x844`).
 - `--themes <csv|auto>`: themes to sweep (default `dark,light`; `auto` preserves the app's own theme).
 - `--all-combinations`: test every viewport × theme pair instead of desktop dark/light + mobile dark.
 - `--login-path <path>`, `--email <email>`, `--password <pw>`: sign in via HTML form before auditing protected routes (`UI_AUDIT_EMAIL` / `UI_AUDIT_PASSWORD` env vars also supported).
 - `--ignore-http <csv>`: URL substrings to ignore when flagging HTTP `>= 400`.
 - `--wait-ms <ms>`: settle delay after load before reading DOM telemetry (default `400`).
-- `--states <file.json>`: declared screen states; runs each state's steps (open a dialog, menu, or tab) and then audits. See [Declared screen states](#declared-screen-states---states).
-- `--step-timeout <ms>`: timeout for each `--states` step (default `5000`).
-- `--content <csv>`: selectors of content elements, replacing the default list (`.react-flow__node, tbody tr, [role="listitem"], article, [data-audit-content]`).
-- `--empty <csv>`: extra selectors of empty-state elements (default: class or `data-testid` holding `empty`).
-- `--overlay-allow <csv>`: extra selectors of overlays that may cover content by design (default: dialogs, menus, tooltips, status, React Flow controls).
 - `--strict`: promote warnings (such as `disabled_button_hint`) to failures.
 - `--json`: machine-readable JSON output for agent self-repair loops.
 - `UI_AUDIT_CHROME_BIN`: override auto-detected Chrome/Edge executable path.
+
+### Optional A-Lang Ω Integration
+- *(auto-detected)*: Automatically scans `<project-dir>/specs/*.{alang,alir,albc}` when `alang` is installed locally.
+- `--project-dir <dir>`: Project root for auto-discovering `specs/` and `.alang-cas/` (default `cwd`).
+- `--alang-spec <path>`: Explicit `.alang`/`.alir`/`.albc` file or directory.
+- `--alang-unit <name>`: Optional default A-Lang rule/transform unit name.
+- `--no-alang`: Disable automatic `specs/` discovery.
+- `--sign-token` / `--token-out <path>`: Issue an Ed25519 `verifier` `CapabilityToken` via `alang a2a sign-token` when full audit passes (`ok: true`; disallowed with `--static-only`). Supports `--verifier-key <file_or_hex>` (or `UGA_VERIFIER_KEY`), `--gates <csv>`, and `--fencing <n>`.
 
 ---
 
 ## Declared screen states (`--states`)
 
-By default the audit only sees what is rendered on page load: it never clicks, so controls inside dialogs, menus, and inactive tabs are not checked. `--states <file.json>` lets you declare the steps that open those screens. The audit replays the steps, then runs every check. It does not explore on its own, so runs stay fast and repeatable.
+For scripted multi-step workflows (dialogs, drawers, chat-generated results landing on a canvas), declare states in JSON and pass `--states <file.json>`. When `--states` is passed without `--routes`, only the declared states are audited across every viewport × theme combination:
 
 ```json
 {
@@ -194,40 +215,17 @@ By default the audit only sees what is rendered on page load: it never clicks, s
 }
 ```
 
-| Step | Form | Behaviour |
-|---|---|---|
-| `click` | `{ "click": <target> }` | Scrolls the first visible match into view and sends a real mouse press/release at its centre |
-| `fill` | `{ "fill": <target>, "value": "text" }` | Sets the value of an `<input>`, `<textarea>`, `<select>`, or contenteditable element and fires `input` + `change` |
-| `press` | `{ "press": "Enter" }` (optional `"selector": <target>` to focus first) | Sends one key: a single character, or `Enter`, `Tab`, `Escape`, `Backspace`, `Delete`, `Space`, `ArrowUp/Down/Left/Right`, `Home`, `End`, `PageUp`, `PageDown` |
-| `waitFor` | `{ "waitFor": <target> }` or `{ "waitFor": 300 }` | Waits until the target is visible, or for a fixed number of milliseconds (max `60000`) |
-| `expectVisible` | `{ "expectVisible": <target> }` | Passes when a match is rendered and reachable: not behind a modal and not inside `[inert]`. Polls until the step timeout |
-| `expectHidden` | `{ "expectHidden": <target> }` | Passes when no match is visible, for example `#chat[open]` after the chat must have closed |
+Supported steps: `click`, `fill`, `press`, `waitFor`, `expectVisible` (reports `expect_visible_failed` if missing or covered behind a modal/`[inert]`), and `expectHidden` (reports `expect_hidden_failed`). See [examples/](skills/ui-geometry-audit/examples) and [results.example.json](skills/ui-geometry-audit/examples/results.example.json).
 
-- `<target>` is a CSS selector string, or `{ "role": "...", "name": "..." }`. `role` matches the explicit `role` attribute or the element's implicit role (`button`, `link`, `textbox`, `combobox`, `checkbox`, `radio`, `tab`, `dialog`, `heading`, ...). `name` is optional and must equal the whitespace-normalised `aria-label`, `aria-labelledby` text, `<label>` text, or text content.
-- Every step has a timeout: `5000` ms by default, changed for all steps with `--step-timeout <ms>` or for one step with `"timeout": <ms>`.
-- Each state is audited at every viewport x theme combination with all checks. Text lines carry `state="<name>"`; JSON reports carry `"state": "<name>"`.
-- If a step fails (element missing, hidden, disabled, or timed out), that state records one `state_step_failed` error naming the step number and selector, the audit of that state is skipped, and the next state runs:
-  `ERR 1280x800 dark / state="broken" [state_step_failed] Step 2/2 (click selector "#does-not-exist") failed: element not found within 500ms`
-- An unmet `expectVisible` / `expectHidden` is reported as `expect_visible_failed` / `expect_hidden_failed`, apart from `state_step_failed`. Use them for results made inside a dialog, drawer or tab: after the container closes, the result or an entry to it must be visible in the page. See the skill's "Results made in a dialog, drawer or tab" section and [results.example.json](skills/ui-geometry-audit/examples/results.example.json).
-- With `--states` and no `--routes`, only the declared states are audited. Pass `--routes` as well to also audit plain page loads.
-- A malformed states file exits with code `2` before the browser starts. State names must be unique.
-- Not supported: hover, drag, file upload, key combinations (`Ctrl+A`), iframes, shadow DOM, and native `alert`/`confirm` dialogs.
+---
 
-Try it against the bundled demo page ([examples/](skills/ui-geometry-audit/examples)), which hides a dead button behind a tab:
+## Self-test
+
+Run the full zero-dependency unit & real-Chromium E2E test suite (uses Node 24's built-in `node:test`):
 
 ```bash
-node skills/ui-geometry-audit/examples/serve-demo.mjs 4173 &
-node skills/ui-geometry-audit/scripts/ui-audit.mjs   --url http://127.0.0.1:4173   --states skills/ui-geometry-audit/examples/states.example.json --strict
+node --test tests/
 ```
-
-```text
-ui-audit: ok  1280x800 dark / state="profile-dialog-open"
-ui-audit: ERR 1280x800 dark / state="settings-tab" [no_dead_controls] Unwired control <button> "Export CSV" has no href, form submit, ARIA control, React handler, or DOM click listener
-...
-ui-audit: FAIL (6 checks, 3 errors, 0 warnings)
-```
-
-Run the tests with `node --test` (Node >= 24; the end-to-end test needs Chrome or Edge).
 
 ---
 
