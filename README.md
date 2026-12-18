@@ -229,6 +229,16 @@ node --test tests/
 
 ---
 
+## Ecosystem
+
+Part of the **A-Lang Ω** deterministic AI engineering toolchain led by **[State-Loop](https://github.com/Lin830326/state-loop)**:
+
+- **[State-Loop](https://github.com/Lin830326/state-loop)** — Flagship zero-dependency Node.js >= 24 `State over Action` + `Dual-Loop` governance kernel (`0.0% ASR`, `0-token` crystallization, `1s` rollback).
+- **[A-Lang Ω](https://github.com/Lin830326/alang)** — Formal Z3 policy language (`.alang`) used by `--alang-spec` and `--sign-token` for verifiable UI & delivery gates.
+- **[Phycord](https://github.com/Lin830326/phycord)** — Zero-trust Go MCP guardrail with Ed25519 approval gates for high-stakes workflows.
+
+---
+
 ## Translations
 
 - [English (README.md)](README.md)
