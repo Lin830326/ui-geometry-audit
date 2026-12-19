@@ -13,6 +13,7 @@
 </div>
 
 <p>
+  <a href="https://github.com/Lin830326/ui-geometry-audit/releases/tag/v0.3.2"><img src="https://img.shields.io/github/v/release/Lin830326/ui-geometry-audit?label=Release&color=0969da" alt="Release v0.3.2"/></a>
   <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node-%3E%3D24-339933?logo=node.js&logoColor=white" alt="Node >= 24"/></a>
   <a href="../../LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-blue" alt="License: Apache-2.0"/></a>
   <a href="../../LICENSE-MIT"><img src="https://img.shields.io/badge/License-MIT-green" alt="License: MIT"/></a>
@@ -34,6 +35,12 @@ AI 寫完程式最常只測試自己剛走通的 Happy Path，導致一堆看程
 - **專抓靜態掃描漏掉的假可用陷阱**：就算按鈕真的有綁 `onClick`，探針仍會真實點擊並檢查——空轉按鈕、靜默吞掉 4xx/5xx、忘記寫 `if (!res.ok)` 在注入 HTTP 500 後照樣彈出「儲存成功」、只改前端 state 重整就蒸發的假儲存、未加鎖連點重複下單、64-bit Snowflake ID 尾數失真，以及點開 Modal／分頁後才爆掉的排版溢出與空殼按鈕。
 - **支援宣告式畫面狀態（`--states`）與結果落地檢查**：可用 JSON 劇本重播 `click`、`fill`、`press`、`waitFor`、`expectVisible`、`expectHidden`，驗證對話方塊／抽屜裡產生的結果真的落在畫面上，沒被空狀態卡片或 `inert` 浮層蓋住。
 - **無縫連動 `alang` 與 `/graphify`（選配）**：若專案裡有 `specs/*.alang`（或 `.alir`）且本機裝有 `alang`，會自動載入驗證 128-bit 定點計價尾差與商業規則防繞過，並支援 `--sign-token` 在完整測試全綠後簽發 Ed25519 `verifier` 放行憑證。
+
+| 驗證方案 | 依賴與視覺成本 | 抓出 `inert` / 透明浮層遮擋？ | 主動注入 HTTP 500 與 `<10ms` 連點競態？ | 重整持久化與形式規則 |
+| :--- | :--- | :---: | :---: | :---: |
+| **視覺模型 / 截圖迴圈** | 每步消耗大量視覺 Token | 常漏判透明/`inert` 蓋板 | 否 | 否 |
+| **Playwright / 傳統手寫腳本** | 需裝大量 `npm` 與專屬瀏覽器 | 僅測手寫有涵蓋的情境 | 須每條路由手刻 Mock | 須手動補寫 |
+| **`ui-geometry-audit v0.3.2`** | **0 npm 依賴**（Node >= 24 + 本機 Chrome/Edge） | **是**（5 點遮蔽採樣＋`elementFromPoint`） | **是**（預設全開＋破壞性按鈕自動跳過） | **是**（無快取重整＋選配 `alang` Z3 與 Ed25519 簽章） |
 
 > [!NOTE]
 > **非視覺驗證鐵三角：** 用 [`/graphify`](https://github.com/Graphify-Labs/graphify) (`--directed`) 查**靜態接線電路圖**，用 `specs/*.alang` 鎖定**業務數學真理與不可自簽閘門**，再用 `ui-geometry-audit --strict` 做**真實無頭瀏覽器排版、結果可見度與對抗式互動實測**。*(本工具為獨立社群專案，與 Graphify Labs 無官方從屬關係。)*

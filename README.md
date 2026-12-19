@@ -13,6 +13,7 @@
 </div>
 
 <p>
+  <a href="https://github.com/Lin830326/ui-geometry-audit/releases/tag/v0.3.2"><img src="https://img.shields.io/github/v/release/Lin830326/ui-geometry-audit?label=Release&color=0969da" alt="Release v0.3.2"/></a>
   <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node-%3E%3D24-339933?logo=node.js&logoColor=white" alt="Node >= 24"/></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-blue" alt="License: Apache-2.0"/></a>
   <a href="LICENSE-MIT"><img src="https://img.shields.io/badge/License-MIT-green" alt="License: MIT"/></a>
@@ -34,6 +35,12 @@ AI coding agents notoriously only test the happy path they just wrote. Run `ui-g
 - **Catches what passive checks miss.** Even if a button has a real `onClick` listener, `ui-geometry-audit` clicks it for real to catch no-op handlers, forgotten `if (!res.ok)` error handling (via live CDP `Fetch` HTTP 500 fault injection!), frontend-only `useState` persistence that vanishes on reload, unprotected double-submit races, `int64` Snowflake precision loss, and modals/tabs that overflow or reveal dead buttons once opened.
 - **Scripted `--states` & result visibility.** Declare multi-step user journeys (`click`, `fill`, `press`, `waitFor`, `expectVisible`, `expectHidden`) to verify results created inside dialogs, drawers, or chat panels actually reach the screen uncovered (`no_empty_with_content`, `content_not_covered`).
 - **Auto-pairs with `alang` & `/graphify` (optional).** If your repo contains `specs/*.alang` (or `.alir`) and `alang` is installed locally, `ui-audit.mjs` automatically verifies 128-bit fixed-point calculations and business rules — and can sign an Ed25519 `verifier` Capability Token (`--sign-token`) only when the full browser audit passes.
+
+| Approach | Dependencies & Vision Cost | Catches `inert` / `pointer-events: none` Occlusion? | Fault-Injects HTTP 500 & `<10ms` Double-Submit? | Reload Persistence & Formal Rules |
+| :--- | :--- | :---: | :---: | :---: |
+| **Vision / Screenshot Loops** | Vision model tokens per step | Often misses transparent/inert traps | No | No |
+| **Playwright / Scripted E2E** | Heavy `npm` + browser download | Only what you explicitly script | Manual setup per route | Manual setup |
+| **`ui-geometry-audit v0.3.2`** | **0 npm deps** (Node >= 24 + local Chrome/Edge) | **Yes** (`5`-point paint check + `elementFromPoint`) | **Yes** (ON by default, destructive buttons guarded) | **Yes** (hard-reload + optional `alang` Z3 & Ed25519 token) |
 
 > [!NOTE]
 > **The Non-Visual Verification Trinity:** Use [`/graphify`](https://github.com/Graphify-Labs/graphify) (`--directed`) for **static circuit wiring**, `specs/*.alang` for **formal math & business rule truth**, and `ui-geometry-audit --strict` for **live browser physics, result visibility & adversarial interaction verification**. *(Independent community-built tool, not affiliated with or endorsed by Graphify Labs.)*
