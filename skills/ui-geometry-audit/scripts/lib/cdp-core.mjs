@@ -430,7 +430,13 @@ export async function waitForPageReady(cdp, { waitMs = 400, timeoutMs = 8000 } =
  */
 export const GEOMETRY_AUDIT_EXPRESSION = `(theme) => {
   const violations = [];
-  const add = (rule, severity, detail) => violations.push({ rule, severity, detail });
+  const add = (rule, severity, detail, fixHint) =>
+    violations.push(fixHint ? { rule, severity, detail, fixHint } : { rule, severity, detail });
+  const descEl = (el) => {
+    if (!el || !el.tagName) return '?';
+    const cls = typeof el.className === 'string' ? el.className.trim().split(/\\s+/).filter(Boolean).slice(0, 2) : [];
+    return '<' + el.tagName.toLowerCase() + (el.id ? '#' + el.id : cls.length > 0 ? '.' + cls.join('.') : '') + '>';
+  };
   const visible = (el) => {
     if (!el) return false;
     const style = getComputedStyle(el);
@@ -439,10 +445,23 @@ export const GEOMETRY_AUDIT_EXPRESSION = `(theme) => {
     return r.width > 0 && r.height > 0;
   };
 
-  // 1. Page-level horizontal overflow
+  // 1. Page-level horizontal overflow (plus widest overflowing culprit hint)
   const docWidth = document.documentElement.scrollWidth;
   if (docWidth > window.innerWidth + 1) {
-    add('no_horizontal_overflow', 'error', 'documentElement.scrollWidth=' + docWidth + ' > innerWidth=' + window.innerWidth);
+    let culprit = null;
+    let maxRight = window.innerWidth + 1;
+    for (const el of document.querySelectorAll('body *')) {
+      if (!visible(el)) continue;
+      const r = el.getBoundingClientRect();
+      if (r.right > maxRight) {
+        maxRight = r.right;
+        culprit = el;
+      }
+    }
+    const hint = culprit
+      ? 'Widest overflowing element is ' + descEl(culprit) + ' (right=' + Math.round(maxRight) + 'px > viewport ' + window.innerWidth + 'px); add max-width: 100%, min-width: 0, or overflow-x: auto.'
+      : undefined;
+    add('no_horizontal_overflow', 'error', 'documentElement.scrollWidth=' + docWidth + ' > innerWidth=' + window.innerWidth, hint);
   }
 
   // 2 & 3. Header collision, adjacent child overlap, breadcrumb readability
@@ -638,6 +657,100 @@ export const GEOMETRY_AUDIT_EXPRESSION = `(theme) => {
       el.setAttribute('data-ui-audit-cand', String(idx));
       const label = (el.textContent || el.getAttribute('aria-label') || el.getAttribute('title') || '?').trim().slice(0, 40);
       deadCandidates.push({ idx, tag: el.tagName.toLowerCase(), label });
+    }
+  }
+
+  // 15. Open floating menus / popovers / dropdowns must not be clipped by overflow:hidden/clip ancestors
+  //     or painted over by sticky/fixed headers (catches z-index & stacking-context menu cutoffs).
+  const floatingSelector = '[role="menu"], [role="listbox"], [popover]:popover-open, [data-audit-floating], .dropdown-menu.open, .dropdown-menu.show';
+  const floatingEls = [...document.querySelectorAll(floatingSelector)].filter(
+    (el) =>
+      visible(el) &&
+      el.tagName !== 'DIALOG' &&
+      !el.closest('[aria-hidden="true"]') &&
+      !el.closest('[inert]') &&
+      !el.hasAttribute('data-audit-ignore-clip'),
+  );
+  const stickyHeaders = [...document.querySelectorAll('header, [role="banner"]')].filter((h) => {
+    if (!visible(h)) return false;
+    const pos = getComputedStyle(h).position;
+    return pos === 'fixed' || pos === 'sticky';
+  });
+  for (const menu of floatingEls) {
+    const mr = menu.getBoundingClientRect();
+    if (mr.width < 12 || mr.height < 12) continue;
+    const menuLabel = (menu.getAttribute('aria-label') || menu.id || '').trim().slice(0, 32);
+    const menuTag = descEl(menu) + (menuLabel ? ' "' + menuLabel + '"' : '');
+
+    // 15a. Ancestor overflow: hidden / clip slicing the open floating menu
+    let anc = menu.parentElement;
+    let clippedReported = false;
+    while (anc && anc !== document.body && anc !== document.documentElement) {
+      const st = getComputedStyle(anc);
+      const clipX = st.overflowX === 'hidden' || st.overflowX === 'clip';
+      const clipY = st.overflowY === 'hidden' || st.overflowY === 'clip';
+      if (clipX || clipY) {
+        const ar = anc.getBoundingClientRect();
+        const cutTop = clipY ? Math.max(0, Math.round(ar.top - mr.top)) : 0;
+        const cutBottom = clipY ? Math.max(0, Math.round(mr.bottom - ar.bottom)) : 0;
+        const cutLeft = clipX ? Math.max(0, Math.round(ar.left - mr.left)) : 0;
+        const cutRight = clipX ? Math.max(0, Math.round(mr.right - ar.right)) : 0;
+        const maxCut = Math.max(cutTop, cutBottom, cutLeft, cutRight);
+        if (maxCut > 4) {
+          const sides = [];
+          if (cutTop > 4) sides.push('top=' + cutTop + 'px');
+          if (cutBottom > 4) sides.push('bottom=' + cutBottom + 'px');
+          if (cutLeft > 4) sides.push('left=' + cutLeft + 'px');
+          if (cutRight > 4) sides.push('right=' + cutRight + 'px');
+          add(
+            'floating_layer_not_clipped',
+            'error',
+            'Floating layer ' + menuTag + ' is clipped by ancestor ' + descEl(anc) + ' (' + sides.join(', ') + ')',
+            'Remove overflow: ' + st.overflowY + '/' + st.overflowX + ' from ' + descEl(anc) + ' or render ' + descEl(menu) + ' in a top-level portal / Popover API layer.',
+          );
+          clippedReported = true;
+          break;
+        }
+      }
+      anc = anc.parentElement;
+    }
+    if (clippedReported) continue;
+
+    // 15b. Sticky/fixed header painting on top of the open floating menu (z-index / stacking-context bug)
+    for (const hdr of stickyHeaders) {
+      if (menu.contains(hdr) || hdr.contains(menu)) continue;
+      const hr = hdr.getBoundingClientRect();
+      const ixLeft = Math.max(mr.left, hr.left);
+      const ixRight = Math.min(mr.right, hr.right);
+      const ixTop = Math.max(mr.top, hr.top);
+      const ixBottom = Math.min(mr.bottom, hr.bottom);
+      if (ixRight - ixLeft < 8 || ixBottom - ixTop < 6) continue;
+      const samplePts = [
+        [ixLeft + (ixRight - ixLeft) * 0.25, ixTop + (ixBottom - ixTop) * 0.5],
+        [ixLeft + (ixRight - ixLeft) * 0.5, ixTop + (ixBottom - ixTop) * 0.5],
+        [ixLeft + (ixRight - ixLeft) * 0.75, ixTop + (ixBottom - ixTop) * 0.5],
+      ];
+      let coveredPts = 0;
+      for (const [sx, sy] of samplePts) {
+        if (sx < 1 || sy < 1 || sx > window.innerWidth - 1 || sy > window.innerHeight - 1) continue;
+        const stack = document.elementsFromPoint(sx, sy);
+        const menuIdx = stack.findIndex((n) => n === menu || menu.contains(n));
+        const hdrIdx = stack.findIndex((n) => n === hdr || hdr.contains(n));
+        if (hdrIdx >= 0 && (menuIdx < 0 || hdrIdx < menuIdx)) {
+          coveredPts += 1;
+        }
+      }
+      if (coveredPts >= 2) {
+        const menuZ = getComputedStyle(menu).zIndex;
+        const hdrZ = getComputedStyle(hdr).zIndex;
+        add(
+          'floating_layer_not_clipped',
+          'error',
+          'Floating layer ' + menuTag + ' is covered by sticky/fixed ' + descEl(hdr) + ' (' + coveredPts + '/3 overlap points; menu z-index=' + menuZ + ', header z-index=' + hdrZ + ')',
+          'Raise ' + descEl(menu) + ' z-index above ' + descEl(hdr) + ' (currently ' + menuZ + ' vs ' + hdrZ + ') or portal ' + descEl(menu) + ' outside any parent stacking context (transform/opacity/isolation).',
+        );
+        break;
+      }
     }
   }
 

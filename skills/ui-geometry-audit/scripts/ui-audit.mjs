@@ -30,6 +30,7 @@ import {
 } from './lib/cdp-core.mjs';
 import { installFunctionalHooks, runFunctionalAuditOnRoute } from './lib/functional-probe.mjs';
 import { discoverAlangSpecs, issueAlangVerifierToken } from './lib/alang-bridge.mjs';
+import { attachFixHints, buildHarness2JudgeVerdict } from './lib/remediation.mjs';
 
 if (Number(process.versions.node.split('.')[0]) < 24) {
   console.error(`ui-audit: Node >= 24 is required (found ${process.version}).`);
@@ -83,7 +84,9 @@ Optional A-Lang Omega Integration (auto-detects specs/*.alang when alang is inst
   --fencing <n>           Monotonic fencing token integer (default: 1)
 
 Output Options:
-  --json                  Output structured JSON report
+  --json                  Output structured JSON report (with minimal CSS/DOM fixHints)
+  --harness2-judge        Output compact screenshot-free Harness2 UI judge verdict JSON (0 vision tokens)
+  --judge-out <path>      Write Harness2 UI judge verdict JSON to file
   --strict                Treat warnings (e.g. disabled buttons without hints) as errors
   --help                  Show this help`;
 
@@ -189,6 +192,8 @@ const verifierGates = argVal('--gates') ?? 'ui_audit,browser_verified';
 const verifierFencing = Number(argVal('--fencing') ?? '1');
 
 const jsonMode = args.includes('--json');
+const harness2JudgeMode = args.includes('--harness2-judge');
+const judgeOutPath = argVal('--judge-out') ?? null;
 const strict = args.includes('--strict');
 
 if (!Number.isFinite(maxSteps) || maxSteps < 1) {
@@ -333,8 +338,8 @@ async function main() {
           ...(state ? { state: state.name } : {}),
           scrollWidth: geom.scrollWidth,
           innerWidth: geom.innerWidth || viewport.width,
-          errors: allViolations.filter((v) => v.severity === 'error'),
-          warnings: allViolations.filter((v) => v.severity === 'warning'),
+          errors: attachFixHints(allViolations.filter((v) => v.severity === 'error')),
+          warnings: attachFixHints(allViolations.filter((v) => v.severity === 'warning')),
         });
       }
     }
@@ -366,7 +371,11 @@ async function main() {
           alangUnit,
           visibilityOptions,
         });
-        functionalReports.push(funcRep);
+        functionalReports.push({
+          ...funcRep,
+          errors: attachFixHints(funcRep.errors ?? []),
+          warnings: attachFixHints(funcRep.warnings ?? []),
+        });
       }
     }
 
@@ -398,7 +407,31 @@ async function main() {
 
     const modeName = staticOnly ? 'static' : !functionalMode ? 'states' : adversarialMode ? 'adversarial' : 'functional';
 
-    if (jsonMode) {
+    const judgeVerdict =
+      harness2JudgeMode || judgeOutPath
+        ? buildHarness2JudgeVerdict({
+            ok,
+            strict,
+            mode: modeName,
+            origin,
+            checks: totalChecks,
+            errors: totalErrors,
+            warnings: totalWarnings,
+            reports,
+            functionalReports,
+            alangSpecs,
+          })
+        : null;
+
+    if (judgeVerdict && judgeOutPath) {
+      const absJudgeOut = resolve(judgeOutPath);
+      mkdirSync(dirname(absJudgeOut), { recursive: true });
+      writeFileSync(absJudgeOut, JSON.stringify(judgeVerdict, null, 2) + '\n', 'utf8');
+    }
+
+    if (harness2JudgeMode && !jsonMode) {
+      console.log(JSON.stringify(judgeVerdict, null, 2));
+    } else if (jsonMode) {
       const payload = {
         ok,
         mode: modeName,
@@ -417,6 +450,9 @@ async function main() {
       if (verifierToken) {
         payload.verifierToken = verifierToken;
       }
+      if (judgeVerdict) {
+        payload.harness2Judge = judgeVerdict;
+      }
       console.log(JSON.stringify(payload, null, 2));
     } else {
       for (const r of reports) {
@@ -424,7 +460,10 @@ async function main() {
         if (r.errors.length === 0 && r.warnings.length === 0) {
           console.log(`ui-audit: ok  ${tag}`);
         } else {
-          for (const e of r.errors) console.error(`ui-audit: ERR ${tag} [${e.rule}] ${e.detail}`);
+          for (const e of r.errors) {
+            console.error(`ui-audit: ERR ${tag} [${e.rule}] ${e.detail}`);
+            if (e.fixHint) console.error(`          fix: ${e.fixHint}`);
+          }
           for (const w of r.warnings) console.warn(`ui-audit: WRN ${tag} [${w.rule}] ${w.detail}`);
         }
       }
@@ -437,7 +476,10 @@ async function main() {
         if (fr.errors.length === 0 && fr.warnings.length === 0) {
           console.log(`ui-audit: ok  ${tag} (${fr.actionsExecuted} actions)${guardNote}`);
         } else {
-          for (const e of fr.errors) console.error(`ui-audit: ERR ${tag} [${e.rule}] ${e.detail}`);
+          for (const e of fr.errors) {
+            console.error(`ui-audit: ERR ${tag} [${e.rule}] ${e.detail}`);
+            if (e.fixHint) console.error(`          fix: ${e.fixHint}`);
+          }
           for (const w of fr.warnings) console.warn(`ui-audit: WRN ${tag} [${w.rule}] ${w.detail}`);
           if (guardNote) console.log(`ui-audit: inf ${tag}${guardNote}`);
         }

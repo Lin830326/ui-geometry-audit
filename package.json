@@ -1,0 +1,37 @@
+{
+  "name": "ui-geometry-audit",
+  "version": "0.4.0",
+  "type": "module",
+  "license": "Apache-2.0 OR MIT",
+  "description": "Zero-dependency, screenshot-free Chrome/Edge CDP UI geometry, floating-menu clipping, result-visibility, adversarial functional auditor, Harness2 UI judge, and stdio MCP server.",
+  "author": "Lin830326",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Lin830326/ui-geometry-audit.git"
+  },
+  "homepage": "https://github.com/Lin830326/ui-geometry-audit#readme",
+  "engines": {
+    "node": ">=24"
+  },
+  "bin": {
+    "ui-geometry-audit": "./skills/ui-geometry-audit/scripts/ui-audit.mjs",
+    "ui-geometry-audit-mcp": "./skills/ui-geometry-audit/scripts/mcp-server.mjs"
+  },
+  "files": [
+    "LICENSE",
+    "LICENSE-MIT",
+    "NOTICE",
+    "README.md",
+    "docs/translations/",
+    "plugin.json",
+    ".claude-plugin/",
+    "skills/"
+  ],
+  "dependencies": {},
+  "devDependencies": {},
+  "scripts": {
+    "test": "node --test tests/visibility.test.mjs tests/states.test.mjs tests/v040-clipping-judge-mcp.test.mjs tests/visibility.e2e.test.mjs tests/states.e2e.test.mjs tests/functional-probe.test.mjs",
+    "test:fast": "node --test tests/visibility.test.mjs tests/states.test.mjs tests/v040-clipping-judge-mcp.test.mjs",
+    "mcp": "node skills/ui-geometry-audit/scripts/mcp-server.mjs"
+  }
+}
