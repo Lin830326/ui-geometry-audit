@@ -25,6 +25,11 @@
 <p><b>Stop shipping AI-coded apps that "pass tests" yet break the moment a real human clicks around.</b><br/>
 Combine <b>15 rendered DOM geometry, floating-menu clipping, occlusion &amp; result-visibility invariants</b> (each with actionable CSS/DOM <code>fixHint</code>) with <b>8 non-Computer-Use active adversarial oracles</b> (real CDP hardware clicks, hard-reload persistence checks, rapid double-click race tests, HTTP 500 fault injection, and raw <code>int64</code> precision checks), a <b>zero-vision-token Harness² UI judge</b> (<code>--harness2-judge</code>), and a built-in stdio MCP server — zero npm dependencies.</p>
 
+<p>
+  <img src="docs/assets/ui-geometry-audit-demo.gif" alt="ui-geometry-audit v0.4.0 catching 4 hidden AI-generated UI bugs (clipped dropdown, dead button, double-submit race, HTTP 500 fake Saved!) with 0 vision tokens and verifying the fix" width="880" />
+</p>
+<p><sub>Real Chromium CDP audit against an AI-generated dashboard: catches 4 hidden bug classes (<code>score: 0.2222</code>, <code>0 vision tokens</code>), emits deterministic CSS/DOM <code>fixHint</code>s, and re-verifies clean (<code>score: 1.00</code>).</sub></p>
+
 </div>
 
 ---
@@ -35,8 +40,8 @@ Combine <b>15 rendered DOM geometry, floating-menu clipping, occlusion &amp; res
 
 AI coding agents notoriously only test the happy path they just wrote. Run `ui-geometry-audit` against your local dev or staging server and it audits the real rendered Chromium DOM over raw CDP — catching layout bugs, covered content, and fake/broken interactions **without passing screenshots through a vision model**:
 
-- **Zero npm dependencies, pure scripts, 100% local.** Runs on Node >= 24's built-in `WebSocket` and `fetch` against your existing Chrome or Edge binary. No `package.json`, no Playwright/Puppeteer install, no data uploaded.
-- **Full adversarial suite ON by default (safe for dev DBs).** By default, `ui-audit.mjs` runs all 14 static geometry/visibility/wiring checks **plus** active clicking, reload persistence verification, double-submit race probing, and HTTP 500 fault injection — while **automatically skipping destructive buttons** (delete / clear-all / logout / payment) unless you pass `--allow-destructive`. Pass `--static-only` for a fast passive CSS/layout sweep.
+- **Zero npm dependencies, 100% local.** Runs on Node >= 24's built-in `WebSocket` and `fetch` against your existing Chrome or Edge binary. Zero `node_modules`, no Playwright/Puppeteer install, no data uploaded.
+- **Full adversarial suite ON by default (safe for dev DBs).** By default, `ui-audit.mjs` runs all 15 static geometry/clipping/visibility/wiring checks **plus** active clicking, reload persistence verification, double-submit race probing, and HTTP 500 fault injection — while **automatically skipping destructive buttons** (delete / clear-all / logout / payment) unless you pass `--allow-destructive`. Pass `--static-only` for a fast passive CSS/layout sweep.
 - **Catches what passive checks miss.** Even if a button has a real `onClick` listener, `ui-geometry-audit` clicks it for real to catch no-op handlers, forgotten `if (!res.ok)` error handling (via live CDP `Fetch` HTTP 500 fault injection!), frontend-only `useState` persistence that vanishes on reload, unprotected double-submit races, `int64` Snowflake precision loss, and modals/tabs that overflow or reveal dead buttons once opened.
 - **Scripted `--states` & result visibility.** Declare multi-step user journeys (`click`, `fill`, `press`, `waitFor`, `expectVisible`, `expectHidden`) to verify results created inside dialogs, drawers, or chat panels actually reach the screen uncovered (`no_empty_with_content`, `content_not_covered`).
 - **Auto-pairs with `alang` & `/graphify` (optional).** If your repo contains `specs/*.alang` (or `.alir`) and `alang` is installed locally, `ui-audit.mjs` automatically verifies 128-bit fixed-point calculations and business rules — and can sign an Ed25519 `verifier` Capability Token (`--sign-token`) only when the full browser audit passes.
@@ -164,7 +169,7 @@ ui-audit: PASS (4 checks, 0 errors, 0 warnings)
 | **`ephemeral_state_evaporation`** | `error` | Mutating actions that update local DOM/state and vanish upon `Page.reload({ ignoreCache: true })` (unpersisted mock state) |
 | **`double_submit_race`** | `error` | Rapid `<10ms` double-clicks firing duplicate concurrent `POST/PUT/PATCH/DELETE` requests without disabling the button or sharing an `Idempotency-Key` |
 | **`functional_runtime_crash`** | `error` | Uncaught exceptions, unhandled Promise rejections, or blank white-screen collapse after interaction or `history.back()` |
-| **`dynamic_geometry_regression`** | `error` | Rules 1–14 broken dynamically *after* opening modals/drawers/tabs or typing long boundary inputs |
+| **`dynamic_geometry_regression`** | `error` | Rules 1–15 broken dynamically *after* opening modals/drawers/tabs or typing long boundary inputs |
 | **`int64_precision_drift` & `alang_domain_*`** | `error` | Raw JSON integers `> Number.MAX_SAFE_INTEGER` corrupted by JS `JSON.parse` (Snowflake IDs), plus optional `alang` 128-bit calculation drift & business rule bypass checks |
 
 ---
@@ -173,7 +178,7 @@ ui-audit: PASS (4 checks, 0 errors, 0 warnings)
 
 ### Execution Modes & Safety Guardrails
 - *(default)*: Full static geometry + result-visibility matrix **plus** active adversarial functional verification on audited routes.
-- `--static-only`: Fast passive 14-rule geometry, visibility, occlusion & wiring check only.
+- `--static-only`: Fast passive 15-rule geometry, floating-menu clipping, visibility, occlusion & wiring check only.
 - `--no-adversarial`: Run static + active clicks & hard-reload persistence, skipping double-click race, HTTP 500 fault injection & boundary fuzzing.
 - `--max-steps <n>`: Maximum interactive actions per route (default `20`).
 - **Destructive Safety Guardrail *(ON by default)***: Automatically skips clicking delete / clear-all / logout / payment buttons while still inspecting their layout & wiring passively.

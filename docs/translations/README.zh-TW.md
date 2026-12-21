@@ -25,6 +25,11 @@
 <p><b>終結 AI 寫出「自測全過、真人一用就壞」的假可用系統。</b><br/>
 不靠截圖、不用慢又貴的視覺 Computer Use，直接透過原生 CDP 結合 <b>15 項靜態幾何、下拉選單裁切、結果可見度與接線不變量</b>（每筆違規皆附最小 CSS/DOM <code>fixHint</code>）＋ <b>8 項對抗式主動功能預言機</b>（真實硬體點擊、無快取重整持久化驗證、10ms 雙擊競態、主動注入 HTTP 500 故障測試與 <code>int64</code> 精度檢查）、<b>零視覺 Token 的 Harness² UI 裁判模式</b>（<code>--harness2-judge</code>）與內建 stdio MCP Server。</p>
 
+<p>
+  <img src="../assets/ui-geometry-audit-demo.gif" alt="ui-geometry-audit v0.4.0 實錄對比：0 視覺 Token 抓出下拉裁切、空轉按鈕、連點競態與 HTTP 500 假儲存成功，並透過 fixHint 一輪修復全綠" width="880" />
+</p>
+<p><sub>真實 Chromium CDP 實測 AI 生成後台：一口氣抓出 4 類隱形缺陷（<code>score: 0.2222</code>、<code>0 vision tokens</code>），輸出確定性 CSS/DOM <code>fixHint</code> 後一輪修至全綠（<code>score: 1.00</code>）。</sub></p>
+
 </div>
 
 ---
@@ -35,8 +40,8 @@
 
 AI 寫完程式最常只測試自己剛走通的 Happy Path，導致一堆看程式碼沒事、實操卻處處壞掉的系統。將 `ui-geometry-audit` 指向本機開發或測試環境，它會直接用真瀏覽器（無頭 Chrome / Edge）走完整套幾何、結果可見度與對抗式互動驗收：
 
-- **零外部 npm 依賴、純腳本無 `package.json`、全本機運作**：直接使用 **Node >= 24** 內建 `WebSocket` 與 `fetch` 驅動電腦裡的 Chrome 或 Edge；不用裝 Playwright / Puppeteer，也不外傳任何頁面資料。
-- **預設全套開到底 ＋ 內建開發庫安全護欄**：預設執行即涵蓋「14 項多解析度／暗亮模式幾何與結果可見度檢查 ＋ 真實點擊因果 ＋ 重整持久化 ＋ 雙擊競態 ＋ HTTP 500 故障注入」，同時**預設自動跳過「刪除／清空／登出／付款」等高風險按鈕**，不誤傷本機開發資料庫（傳 `--allow-destructive` 才全點；只想秒測 CSS 排版時可加 `--static-only`）。
+- **零外部 npm 依賴、免裝 `node_modules`、全本機運作**：直接使用 **Node >= 24** 內建 `WebSocket` 與 `fetch` 驅動電腦裡的 Chrome 或 Edge；不用裝 Playwright / Puppeteer，也不外傳任何頁面資料。
+- **預設全套開到底 ＋ 內建開發庫安全護欄**：預設執行即涵蓋「15 項多解析度／暗亮模式幾何、下拉選單裁切與結果可見度檢查 ＋ 真實點擊因果 ＋ 重整持久化 ＋ 雙擊競態 ＋ HTTP 500 故障注入」，同時**預設自動跳過「刪除／清空／登出／付款」等高風險按鈕**，不誤傷本機開發資料庫（傳 `--allow-destructive` 才全點；只想秒測 CSS 排版時可加 `--static-only`）。
 - **專抓靜態掃描漏掉的假可用陷阱**：就算按鈕真的有綁 `onClick`，探針仍會真實點擊並檢查——空轉按鈕、靜默吞掉 4xx/5xx、忘記寫 `if (!res.ok)` 在注入 HTTP 500 後照樣彈出「儲存成功」、只改前端 state 重整就蒸發的假儲存、未加鎖連點重複下單、64-bit Snowflake ID 尾數失真，以及點開 Modal／分頁後才爆掉的排版溢出與空殼按鈕。
 - **支援宣告式畫面狀態（`--states`）與結果落地檢查**：可用 JSON 劇本重播 `click`、`fill`、`press`、`waitFor`、`expectVisible`、`expectHidden`，驗證對話方塊／抽屜裡產生的結果真的落在畫面上，沒被空狀態卡片或 `inert` 浮層蓋住。
 - **無縫連動 `alang` 與 `/graphify`（選配）**：若專案裡有 `specs/*.alang`（或 `.alir`）且本機裝有 `alang`，會自動載入驗證 128-bit 定點計價尾差與商業規則防繞過，並支援 `--sign-token` 在完整測試全綠後簽發 Ed25519 `verifier` 放行憑證。
@@ -78,26 +83,32 @@ git clone https://github.com/Lin830326/ui-geometry-audit.git
 先啟動你的本機前端／全端服務（例如 `http://127.0.0.1:3000`），接著執行：
 
 ```bash
-# 預設模式：全套幾何／結果可見度 ＋ 主動對抗式功能測試（安全護欄預設開啟）
+# 免安裝 npx 一行直跑（全套 23 項幾何／下拉裁切／對抗式功能測試，安全護欄預設開啟）
+npx github:Lin830326/ui-geometry-audit --url http://127.0.0.1:3000 --routes "/,/dashboard,/settings" --strict
+
+# 零視覺 Token 的 Harness² UI 裁判模式（輸出嚴格布林 passed + [0,1] score + fixHint）
 node skills/ui-geometry-audit/scripts/ui-audit.mjs \
   --url http://127.0.0.1:3000 \
-  --routes "/,/dashboard,/settings" \
-  --strict
+  --routes "/,/dashboard" \
+  --strict --harness2-judge
 
-# 只跑秒級 CSS 排版、結果可見度與接線靜態檢查（跳過主動點擊與故障注入）
+# 只跑秒級 CSS 排版、下拉裁切、結果可見度與接線靜態檢查（跳過主動點擊與故障注入）
 node skills/ui-geometry-audit/scripts/ui-audit.mjs \
   --url http://127.0.0.1:3000 \
   --routes "/,/settings" \
   --static-only --strict
+
+# 啟動內建零依賴 stdio MCP Server（提供 ui_audit_run 與 ui_audit_judge_harness2 工具）
+npm run mcp
 ```
 
 **同一套零依賴腳本、三大 AI 開發助手、全平台通用。** 支援 Antigravity、Claude Code 與 OpenAI Codex，於 Windows、macOS 與 Linux 皆可執行。
 
 ---
 
-## 自動檢查項目（22 項確定性不變量）
+## 自動檢查項目（23 項確定性不變量）
 
-### 一、14 項靜態幾何、暗亮主題、結果可見度與接線檢查
+### 一、15 項靜態幾何、下拉裁切、暗亮主題、結果可見度與接線檢查
 
 | 規則名稱 | 層級 | 捕捉的問題 |
 |---|---|---|
@@ -127,7 +138,7 @@ node skills/ui-geometry-audit/scripts/ui-audit.mjs \
 | **`ephemeral_state_evaporation`** | `error` | 寫入型動作看似新增成功，執行 `Page.reload({ ignoreCache: true })` 無快取重整後資料蒸發（只改前端記憶體 state 沒落盤） |
 | **`double_submit_race`** | `error` | `<10ms` 快速連點兩下送出多筆併發 `POST/PUT/PATCH/DELETE`，卻未禁用按鈕也未帶共享 `Idempotency-Key` |
 | **`functional_runtime_crash`** | `error` | 互動點擊或執行 `history.back()` 後拋出未捕獲例外、未處理 Promise rejection 或白屏崩潰 |
-| **`dynamic_geometry_regression`** | `error` | 點開 Modal／分頁或輸入超長邊界字串後，動態違反第 1～14 項任一規則 |
+| **`dynamic_geometry_regression`** | `error` | 點開 Modal／分頁或輸入超長邊界字串後，動態違反第 1～15 項任一規則 |
 | **`int64_precision_drift` 與 `alang_domain_*`** | `error` | 偵測原始 JSON 超過 `Number.MAX_SAFE_INTEGER` 的 64-bit ID 遭 `JSON.parse` 尾數失真，以及搭配 `alang` 抓出 128-bit 計價尾差與商業規則遭後端放行 |
 
 ---
@@ -136,7 +147,7 @@ node skills/ui-geometry-audit/scripts/ui-audit.mjs \
 
 ### 執行模式與安全護欄
 - *(預設)*：全套靜態幾何／結果可見度矩陣 ＋ 主動對抗式功能驗證。
-- `--static-only`：僅跑快速 14 項靜態幾何、結果可見度、遮擋與接線檢查。
+- `--static-only`：僅跑快速 15 項靜態幾何、下拉裁切、結果可見度、遮擋與接線檢查。
 - `--no-adversarial`：跑靜態檢查 ＋ 主動點擊與重整持久化，略過雙擊競態、HTTP 500 故障注入與邊界輸入。
 - `--max-steps <n>`：單一路由最多執行的互動次數（預設 `20`）。
 - **破壞性按鈕安全護欄 *(預設開啟)***：自動跳過含「刪除／清空／登出／付款」字樣的按鈕點擊（仍被動檢查其幾何與接線）。
@@ -165,6 +176,16 @@ node skills/ui-geometry-audit/scripts/ui-audit.mjs \
 ```bash
 npm test
 ```
+
+---
+
+## 生態連動（Ecosystem）
+
+本工具屬於由 **[State-Loop](https://github.com/Lin830326/state-loop)** 領銜的 **A-Lang Ω** 確定性 AI 工程工具鏈：
+
+- **[State-Loop](https://github.com/Lin830326/state-loop)** — 旗艦零依賴 Node.js >= 24 `State over Action` + `Dual-Loop` 治理核心（`0.0% ASR`、`0-token` 結晶記憶、1 秒 SQLite 回滾）。
+- **[A-Lang Ω](https://github.com/Lin830326/alang)** — 形式化 Z3 規則語言（`.alang`），供 `--alang-spec` 與 `--sign-token` 驗證商業邏輯並簽發不可自簽放行憑證。
+- **[Phycord](https://github.com/Lin830326/phycord)** — 零信任 Go MCP 護欄，以 Ed25519 人類簽章閘門守護高風險發布與維運流程。
 
 ---
 
