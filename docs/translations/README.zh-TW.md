@@ -13,20 +13,25 @@
 </div>
 
 <p>
-  <a href="https://github.com/Lin830326/ui-geometry-audit/releases/tag/v0.3.2"><img src="https://img.shields.io/github/v/release/Lin830326/ui-geometry-audit?label=Release&color=0969da" alt="Release v0.3.2"/></a>
+  <a href="https://github.com/Lin830326/ui-geometry-audit/releases/tag/v0.4.0"><img src="https://img.shields.io/github/v/release/Lin830326/ui-geometry-audit?label=Release&color=0969da" alt="Release v0.4.0"/></a>
   <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node-%3E%3D24-339933?logo=node.js&logoColor=white" alt="Node >= 24"/></a>
   <a href="../../LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-blue" alt="License: Apache-2.0"/></a>
   <a href="../../LICENSE-MIT"><img src="https://img.shields.io/badge/License-MIT-green" alt="License: MIT"/></a>
-  <a href="../../skills/ui-geometry-audit/SKILL.md"><img src="https://img.shields.io/badge/Deps-0%20npm-0b7285" alt="Zero Dependencies"/></a>
+  <a href="../../package.json"><img src="https://img.shields.io/badge/Deps-0%20npm-0b7285" alt="Zero Dependencies"/></a>
+  <a href="../../skills/ui-geometry-audit/scripts/mcp-server.mjs"><img src="https://img.shields.io/badge/MCP-2%20Tools%20%2B%20Harness%C2%B2%20Judge-1f2937" alt="MCP 2 Tools + Harness2 Judge"/></a>
   <a href="https://github.com/Graphify-Labs/graphify"><img src="https://img.shields.io/badge/Pairs%20with-%2Fgraphify%20%2B%20A--Lang-118d4f" alt="Pairs with /graphify and A-Lang"/></a>
 </p>
 
 <p><b>終結 AI 寫出「自測全過、真人一用就壞」的假可用系統。</b><br/>
-不靠截圖、不用慢又貴的視覺 Computer Use，直接透過原生 CDP 結合 <b>14 項靜態幾何、結果可見度與接線不變量</b> ＋ <b>8 項對抗式主動功能預言機</b>（真實硬體點擊、無快取重整持久化驗證、10ms 雙擊競態、主動注入 HTTP 500 故障測試與 <code>int64</code> 精度檢查）以及宣告式 <code>--states</code> 劇本，在 AI 宣稱完工前把真實 Bug 一次抓出來。</p>
+不靠截圖、不用慢又貴的視覺 Computer Use，直接透過原生 CDP 結合 <b>15 項靜態幾何、下拉選單裁切、結果可見度與接線不變量</b>（每筆違規皆附最小 CSS/DOM <code>fixHint</code>）＋ <b>8 項對抗式主動功能預言機</b>（真實硬體點擊、無快取重整持久化驗證、10ms 雙擊競態、主動注入 HTTP 500 故障測試與 <code>int64</code> 精度檢查）、<b>零視覺 Token 的 Harness² UI 裁判模式</b>（<code>--harness2-judge</code>）與內建 stdio MCP Server。</p>
 
 </div>
 
 ---
+
+**把這段指令直接貼給你的 Coding Agent**（Claude Code、Cursor、Codex、Antigravity、Gemini CLI）：
+
+> 執行 `npx github:Lin830326/ui-geometry-audit --url http://127.0.0.1:3000 --routes "/,/dashboard" --strict --json`（Node >= 24、0 npm 依賴），依每筆 `fixHint` 修復後重跑至全綠；或將 `skills/ui-geometry-audit/scripts/mcp-server.mjs` 掛載為 stdio MCP Server。
 
 AI 寫完程式最常只測試自己剛走通的 Happy Path，導致一堆看程式碼沒事、實操卻處處壞掉的系統。將 `ui-geometry-audit` 指向本機開發或測試環境，它會直接用真瀏覽器（無頭 Chrome / Edge）走完整套幾何、結果可見度與對抗式互動驗收：
 
@@ -40,7 +45,7 @@ AI 寫完程式最常只測試自己剛走通的 Happy Path，導致一堆看程
 | :--- | :--- | :---: | :---: | :---: |
 | **視覺模型 / 截圖迴圈** | 每步消耗大量視覺 Token | 常漏判透明/`inert` 蓋板 | 否 | 否 |
 | **Playwright / 傳統手寫腳本** | 需裝大量 `npm` 與專屬瀏覽器 | 僅測手寫有涵蓋的情境 | 須每條路由手刻 Mock | 須手動補寫 |
-| **`ui-geometry-audit v0.3.2`** | **0 npm 依賴**（Node >= 24 + 本機 Chrome/Edge） | **是**（5 點遮蔽採樣＋`elementFromPoint`） | **是**（預設全開＋破壞性按鈕自動跳過） | **是**（無快取重整＋選配 `alang` Z3 與 Ed25519 簽章） |
+| **`ui-geometry-audit v0.4.0`** | **0 npm 依賴**（Node >= 24 + 本機 Chrome/Edge） | **是**（5 點遮蔽＋`floating_layer_not_clipped`＋`fixHint`） | **是**（預設全開＋破壞性按鈕自動跳過） | **是**（無快取重整＋`--harness2-judge`＋MCP＋選配 `alang` Z3） |
 
 > [!NOTE]
 > **非視覺驗證鐵三角：** 用 [`/graphify`](https://github.com/Graphify-Labs/graphify) (`--directed`) 查**靜態接線電路圖**，用 `specs/*.alang` 鎖定**業務數學真理與不可自簽閘門**，再用 `ui-geometry-audit --strict` 做**真實無頭瀏覽器排版、結果可見度與對抗式互動實測**。*(本工具為獨立社群專案，與 Graphify Labs 無官方從屬關係。)*
@@ -110,6 +115,7 @@ node skills/ui-geometry-audit/scripts/ui-audit.mjs \
 | **`no_dead_controls`** | `error` | 可見啟用 `<button>` / `<a>` 缺乏有效 `href`、表單提交、ARIA 互動屬性、React `__reactProps$` 或 CDP DOM 事件監聽器 |
 | **`no_empty_with_content`** | `error` | 空白提示（例如「還沒有設備」）可見，同一個父層卻已經有內容元素 |
 | **`content_not_covered`** | `error` | 內容元素的 5 個取樣點有 2 個以上被不透明浮層蓋住（連 `pointer-events: none` 與 `inert` 浮層也能抓出） |
+| **`floating_layer_not_clipped`** | `error` | 展開的下拉選單、`[role="menu"]`、`[role="listbox"]` 或 `[popover]:popover-open` 遭父層 `overflow: hidden/clip` 裁切或被固定 Header 蓋住（直接回傳精確父層／`z-index` 與 CSS 修復建議 `fixHint`） |
 
 ### 二、8 項非 Computer-Use 主動對抗式功能與領域預言機 *(路由模式下預設開啟)*
 
@@ -143,7 +149,7 @@ node skills/ui-geometry-audit/scripts/ui-audit.mjs \
 - `--states <file.json>`：宣告畫面狀態（重播 `click`、`fill`、`press`、`waitFor`、`expectVisible`、`expectHidden` 步驟後再做完整檢查，範例見 [examples/](../../skills/ui-geometry-audit/examples)）。
 - `--step-timeout <ms>`：`--states` 單一步驟逾時毫秒數（預設 `5000`）。
 - `--content <csv>`、`--empty <csv>`、`--overlay-allow <csv>`：調整規則 13 與 14 的內容／空白狀態／合法浮層 selector。
-- `--viewports <csv>`、`--themes <csv|auto>`、`--all-combinations`、`--login-path`、`--email`、`--password`、`--ignore-http <csv>`、`--wait-ms <ms>`、`--strict`、`--json`、`UI_AUDIT_CHROME_BIN`。
+- `--viewports <csv>`、`--themes <csv|auto>`、`--all-combinations`、`--login-path`、`--email`、`--password`、`--ignore-http <csv>`、`--wait-ms <ms>`、`--strict`、`--json`（每筆違規附 `fixHint`）、`--harness2-judge` / `--judge-out <path>`（輸出零視覺 Token 的 `harness2.ui_judge.v1` 裁判 JSON，相容 `google-research/harness2` 外部驗收腳本；本工具為獨立社群專案，與 Google Research 無官方隸屬關係）、`npm run mcp`（啟動零依賴 stdio MCP Server）、`UI_AUDIT_CHROME_BIN`。
 
 ### 選配 A-Lang Ω 連動與 Verifier 簽章
 - *(自動偵測)*：本機裝有 `alang` 時自動掃描 `<project-dir>/specs/*.{alang,alir,albc}`。
@@ -157,7 +163,7 @@ node skills/ui-geometry-audit/scripts/ui-audit.mjs \
 使用 Node 24 內建 `node:test` 跑完所有單元測試與真實無頭瀏覽器端對端測試：
 
 ```bash
-node --test tests/
+npm test
 ```
 
 ---

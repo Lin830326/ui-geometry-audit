@@ -13,20 +13,25 @@
 </div>
 
 <p>
-  <a href="https://github.com/Lin830326/ui-geometry-audit/releases/tag/v0.3.2"><img src="https://img.shields.io/github/v/release/Lin830326/ui-geometry-audit?label=Release&color=0969da" alt="Release v0.3.2"/></a>
+  <a href="https://github.com/Lin830326/ui-geometry-audit/releases/tag/v0.4.0"><img src="https://img.shields.io/github/v/release/Lin830326/ui-geometry-audit?label=Release&color=0969da" alt="Release v0.4.0"/></a>
   <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node-%3E%3D24-339933?logo=node.js&logoColor=white" alt="Node >= 24"/></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-blue" alt="License: Apache-2.0"/></a>
   <a href="LICENSE-MIT"><img src="https://img.shields.io/badge/License-MIT-green" alt="License: MIT"/></a>
-  <a href="skills/ui-geometry-audit/SKILL.md"><img src="https://img.shields.io/badge/Deps-0%20npm-0b7285" alt="Zero Dependencies"/></a>
+  <a href="package.json"><img src="https://img.shields.io/badge/Deps-0%20npm-0b7285" alt="Zero Dependencies"/></a>
+  <a href="skills/ui-geometry-audit/scripts/mcp-server.mjs"><img src="https://img.shields.io/badge/MCP-2%20Tools%20%2B%20Harness%C2%B2%20Judge-1f2937" alt="MCP 2 Tools + Harness2 Judge"/></a>
   <a href="https://github.com/Graphify-Labs/graphify"><img src="https://img.shields.io/badge/Pairs%20with-%2Fgraphify%20%2B%20A--Lang-118d4f" alt="Pairs with /graphify and A-Lang"/></a>
 </p>
 
 <p><b>Stop shipping AI-coded apps that "pass tests" yet break the moment a real human clicks around.</b><br/>
-Combine 14 rendered DOM geometry, occlusion &amp; result-visibility invariants with <b>8 non-Computer-Use active adversarial oracles</b> (real CDP hardware clicks, hard-reload persistence checks, rapid double-click race tests, HTTP 500 fault injection, and raw <code>int64</code> precision checks) plus scripted <code>--states</code> journeys — without vision loops or screenshots.</p>
+Combine <b>15 rendered DOM geometry, floating-menu clipping, occlusion &amp; result-visibility invariants</b> (each with actionable CSS/DOM <code>fixHint</code>) with <b>8 non-Computer-Use active adversarial oracles</b> (real CDP hardware clicks, hard-reload persistence checks, rapid double-click race tests, HTTP 500 fault injection, and raw <code>int64</code> precision checks), a <b>zero-vision-token Harness² UI judge</b> (<code>--harness2-judge</code>), and a built-in stdio MCP server — zero npm dependencies.</p>
 
 </div>
 
 ---
+
+**Give this to your coding agent** (Claude Code, Cursor, Codex, Antigravity, Gemini CLI):
+
+> Run `npx github:Lin830326/ui-geometry-audit --url http://127.0.0.1:3000 --routes "/,/dashboard" --strict --json` (Node >= 24, 0 npm deps), fix every reported violation using its `fixHint`, or mount `skills/ui-geometry-audit/scripts/mcp-server.mjs` as a stdio MCP server.
 
 AI coding agents notoriously only test the happy path they just wrote. Run `ui-geometry-audit` against your local dev or staging server and it audits the real rendered Chromium DOM over raw CDP — catching layout bugs, covered content, and fake/broken interactions **without passing screenshots through a vision model**:
 
@@ -40,7 +45,7 @@ AI coding agents notoriously only test the happy path they just wrote. Run `ui-g
 | :--- | :--- | :---: | :---: | :---: |
 | **Vision / Screenshot Loops** | Vision model tokens per step | Often misses transparent/inert traps | No | No |
 | **Playwright / Scripted E2E** | Heavy `npm` + browser download | Only what you explicitly script | Manual setup per route | Manual setup |
-| **`ui-geometry-audit v0.3.2`** | **0 npm deps** (Node >= 24 + local Chrome/Edge) | **Yes** (`5`-point paint check + `elementFromPoint`) | **Yes** (ON by default, destructive buttons guarded) | **Yes** (hard-reload + optional `alang` Z3 & Ed25519 token) |
+| **`ui-geometry-audit v0.4.0`** | **0 npm deps** (Node >= 24 + local Chrome/Edge) | **Yes** (`5`-point paint + `floating_layer_not_clipped` + `fixHint`) | **Yes** (ON by default, destructive buttons guarded) | **Yes** (hard-reload + `--harness2-judge` + stdio MCP + optional `alang` Z3) |
 
 > [!NOTE]
 > **The Non-Visual Verification Trinity:** Use [`/graphify`](https://github.com/Graphify-Labs/graphify) (`--directed`) for **static circuit wiring**, `specs/*.alang` for **formal math & business rule truth**, and `ui-geometry-audit --strict` for **live browser physics, result visibility & adversarial interaction verification**. *(Independent community-built tool, not affiliated with or endorsed by Graphify Labs.)*
@@ -68,23 +73,31 @@ git clone https://github.com/Lin830326/ui-geometry-audit.git
 - **Claude Code**: install from `.claude-plugin/plugin.json` or copy `skills/ui-geometry-audit` into `~/.claude/skills/ui-geometry-audit`.
 - **OpenAI Codex**: copy `skills/ui-geometry-audit` into `~/.codex/skills/ui-geometry-audit`.
 
-### Run against any web app
+### Run against any web app (or as a Harness² UI Judge / MCP Server)
 
 Start your local server (for example `http://127.0.0.1:3000`), then run:
 
 ```bash
-# Default: full geometry/visibility + active adversarial functional verification (safe guardrail ON)
+# Zero-install npx CLI (full 23-invariant geometry + clipping + adversarial audit)
+npx github:Lin830326/ui-geometry-audit --url http://127.0.0.1:3000 --routes "/,/dashboard" --strict
+
+# Screenshot-free Harness² UI Judge verdict (0 vision tokens, strict boolean passed + finite [0,1] score + fixHints)
 node skills/ui-geometry-audit/scripts/ui-audit.mjs \
   --url http://127.0.0.1:3000 \
-  --routes "/,/dashboard,/settings" \
-  --strict
+  --routes "/,/dashboard" \
+  --strict --harness2-judge
 
-# Fast CSS/layout check only (skip active clicking, reload & fault injection)
+# Fast CSS/layout & floating-menu clipping check only
 node skills/ui-geometry-audit/scripts/ui-audit.mjs \
   --url http://127.0.0.1:3000 \
   --routes "/,/settings" \
   --static-only --strict
+
+# Start built-in zero-dependency stdio MCP server (exposes ui_audit_run & ui_audit_judge_harness2)
+npm run mcp
 ```
+
+*(Compatible with [`google-research/harness2`](https://github.com/google-research/harness2) `scripts/` and external judge loops; independent community tool, not affiliated with or endorsed by Google Research.)*
 
 **One zero-dependency tool, three coding agents, any OS.** Works with Antigravity, Claude Code, and OpenAI Codex on Windows, macOS, and Linux.
 
@@ -119,9 +132,9 @@ ui-audit: PASS (4 checks, 0 errors, 0 warnings)
 
 ---
 
-## What it checks (22 deterministic invariants)
+## What it checks (23 deterministic invariants)
 
-### Part 1 — 14 Static Geometry, Theme, Occlusion, Result-Visibility & Wiring Rules
+### Part 1 — 15 Static Geometry, Floating-Menu Clipping, Theme, Occlusion, Result-Visibility & Wiring Rules
 
 | Rule | Severity | What it catches |
 |---|---|---|
@@ -139,6 +152,7 @@ ui-audit: PASS (4 checks, 0 errors, 0 warnings)
 | **`no_dead_controls`** | `error` | Visible enabled `<button>` / `<a>` without valid `href`, form `submit`/`reset`, interactive ARIA attributes, React `__reactProps$` handlers, or CDP DOM listeners |
 | **`no_empty_with_content`** | `error` | Empty-state element (e.g. "No devices yet") left visible inside a parent that now contains content elements |
 | **`content_not_covered`** | `error` | Content element painted over by an opaque overlay at 2+ of 5 sample points (catches `pointer-events: none` and `inert` overlays missed by `elementFromPoint`) |
+| **`floating_layer_not_clipped`** | `error` | Open dropdowns, `[role="menu"]`, `[role="listbox"]`, or `[popover]:popover-open` layers sliced by `overflow: hidden/clip` ancestors or painted under sticky/fixed headers (outputs exact ancestor/z-index CSS `fixHint`) |
 
 ### Part 2 — 8 Active Non-Computer-Use Adversarial & Domain Oracles *(ON by default on routes)*
 
@@ -179,7 +193,8 @@ ui-audit: PASS (4 checks, 0 errors, 0 warnings)
 - `--ignore-http <csv>`: URL substrings to ignore when flagging HTTP `>= 400`.
 - `--wait-ms <ms>`: settle delay after load before reading DOM telemetry (default `400`).
 - `--strict`: promote warnings (such as `disabled_button_hint`) to failures.
-- `--json`: machine-readable JSON output for agent self-repair loops.
+- `--json`: machine-readable JSON output with minimal CSS/DOM `fixHint` on every violation for single-turn agent self-repair loops.
+- `--harness2-judge` / `--judge-out <path>`: emit compact `harness2.ui_judge.v1` JSON verdict (`verdict`, strict boolean `passed`, finite `[0,1]` `score`, `visionTokensUsed: 0`, `failures` with `fixHint`, and `evidenceSha256`).
 - `UI_AUDIT_CHROME_BIN`: override auto-detected Chrome/Edge executable path.
 
 ### Optional A-Lang Ω Integration
@@ -231,7 +246,7 @@ Supported steps: `click`, `fill`, `press`, `waitFor`, `expectVisible` (reports `
 Run the full zero-dependency unit & real-Chromium E2E test suite (uses Node 24's built-in `node:test`):
 
 ```bash
-node --test tests/
+npm test
 ```
 
 ---

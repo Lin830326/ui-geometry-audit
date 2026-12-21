@@ -1,8 +1,8 @@
 {
   "name": "ui-geometry-audit",
   "displayName": "UI Geometry & Adversarial Functional Audit",
-  "version": "0.3.2",
-  "description": "Zero-dependency, screenshot-free headless Chrome/Edge auditor combining 12 DOM geometry & wiring invariants with 8 non-Computer-Use adversarial functional oracles (real clicks, persistence reload, double-submit race, HTTP 500 fault injection, int64 precision drift, and optional A-Lang domain verification & Verifier token signing). Pairs with /graphify and A-Lang.",
+  "version": "0.4.0",
+  "description": "Zero-dependency, screenshot-free headless Chrome/Edge auditor combining 15 DOM geometry, floating-menu clipping & wiring invariants with 8 non-Computer-Use adversarial functional oracles, actionable CSS/DOM fixHints, Harness2 screenshot-free UI judge (--harness2-judge), stdio MCP server, and optional A-Lang domain verification & Verifier token signing.",
   "author": {
     "name": "Lin830326",
     "url": "https://github.com/Lin830326"

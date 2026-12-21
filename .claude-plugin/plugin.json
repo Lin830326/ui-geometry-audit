@@ -1,7 +1,7 @@
 {
   "name": "ui-geometry-audit",
-  "version": "0.3.2",
-  "description": "Zero-dependency, screenshot-free headless Chrome/Edge UI geometry, occlusion, dead-control, and non-Computer-Use adversarial functional auditor with optional A-Lang verification & Ed25519 Verifier token signing.",
+  "version": "0.4.0",
+  "description": "Zero-dependency, screenshot-free headless Chrome/Edge UI geometry, floating-menu clipping, occlusion, dead-control, and non-Computer-Use adversarial functional auditor with actionable CSS/DOM fixHints, --harness2-judge mode, stdio MCP server, and optional A-Lang verification.",
   "author": {
     "name": "Lin830326",
     "url": "https://github.com/Lin830326"

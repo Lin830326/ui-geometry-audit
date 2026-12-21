@@ -11,13 +11,13 @@ description: >-
   declaring any frontend or full-stack UI work finished.
 ---
 
-# UI Geometry, Visibility & Adversarial Functional Audit (`ui-geometry-audit` v0.3.2)
+# UI Geometry, Visibility & Adversarial Functional Audit (`ui-geometry-audit` v0.4.0)
 
 Verify real web application usability **without screenshots or VLM Computer Use loops**, combining:
 
-1. **14 Passive Geometry, Theme, Occlusion, Result-Visibility & Wiring Invariants** (`getBoundingClientRect`, `color-scheme`, `elementFromPoint`, `elementsFromPoint`, React `__reactProps$`, CDP `DOMDebugger.getEventListeners`).
+1. **15 Passive Geometry, Floating-Menu Clipping, Theme, Occlusion, Result-Visibility & Wiring Invariants** (`getBoundingClientRect`, `floating_layer_not_clipped`, `color-scheme`, `elementFromPoint`, `elementsFromPoint`, React `__reactProps$`, CDP `DOMDebugger.getEventListeners`) — every violation carries a deterministic minimal CSS/DOM `fixHint`.
 2. **8 Active Non-Computer-Use Adversarial & Domain Oracles *(ON by default)*** (CDP `Accessibility.getFullAXTree` 1-WL quotient-state hashing, real `Input.dispatchMouseEvent` hardware clicks, causal quiescence barrier, `Page.reload({ ignoreCache: true })` persistence checks, rapid `<10ms` double-click race probing, CDP `Fetch` HTTP 500 fault injection on happy-path endpoints, lossless raw JSON `int64` drift checks, and optional A-Lang Ω domain verification).
-3. **Declared Screen States (`--states`)** for scripted multi-step journeys (`click`, `fill`, `press`, `waitFor`, `expectVisible`, `expectHidden`).
+3. **Declared Screen States (`--states`)**, **Harness² Screenshot-Free UI Judge (`--harness2-judge`)**, and **Built-in Stdio MCP Server (`scripts/mcp-server.mjs`)**.
 
 Zero external npm dependencies: runs purely on **Node >= 24** (`WebSocket`, `fetch`) + local headless Chrome/Edge over raw CDP.
 
@@ -54,6 +54,15 @@ node "<skill-dir>/scripts/ui-audit.mjs" \
   --url http://127.0.0.1:3000 \
   --states ./ui-states.json --strict
 
+# Screenshot-free Harness2 UI judge output (0 vision tokens, strict boolean passed + finite [0,1] score + fixHints)
+node "<skill-dir>/scripts/ui-audit.mjs" \
+  --url http://127.0.0.1:3000 \
+  --routes "/,/dashboard" \
+  --strict --harness2-judge
+
+# Built-in zero-dependency stdio MCP server (exposes ui_audit_run & ui_audit_judge_harness2)
+node "<skill-dir>/scripts/mcp-server.mjs"
+
 # Sign an Ed25519 A-Lang Verifier CapabilityToken when full audit passes (requires alang CLI)
 node "<skill-dir>/scripts/ui-audit.mjs" \
   --url http://127.0.0.1:3000 \
@@ -84,9 +93,9 @@ node "<skill-dir>/scripts/ui-audit.mjs" \
 
 ---
 
-## What It Verifies Automatically (22 Invariants)
+## What It Verifies Automatically (23 Invariants)
 
-### Part 1 — 14 Static Geometry, Theme, Occlusion, Visibility & Wiring Invariants
+### Part 1 — 15 Static Geometry, Clipping, Theme, Occlusion, Visibility & Wiring Invariants
 1. **`no_horizontal_overflow`**: `documentElement.scrollWidth <= window.innerWidth + 1` on desktop and mobile (`390x844`).
 2. **`header_no_collision`**: `<header>` direct visible children never overlap horizontally.
 3. **`breadcrumb_readable`**: visible breadcrumb items keep non-empty text and `width >= 12px`.
@@ -101,6 +110,7 @@ node "<skill-dir>/scripts/ui-audit.mjs" \
 12. **`no_dead_controls`**: verifies visible enabled `<button>` and `<a>` elements have real wiring (`href`, form submit/reset, ARIA interactive role/attributes, React `__reactProps$`, or CDP `DOMDebugger.getEventListeners`).
 13. **`no_empty_with_content`**: an empty-state element (class or `data-testid` holding `empty`, `[data-empty-state]`, or `--empty <csv>`) must not be visible while its parent holds content elements. Opt out with `data-audit-ignore-empty`.
 14. **`content_not_covered`**: a content element must not be painted over by an opaque overlay at 2 or more of 5 sample points (uses `elementsFromPoint` while lifting `inert` and forcing `pointer-events`, catching overlays that `elementFromPoint` misses).
+15. **`floating_layer_not_clipped`**: open dropdowns, `[role="menu"]`, `[role="listbox"]`, and `[popover]:popover-open` layers must not be sliced by `overflow: hidden/clip` ancestors or covered by sticky/fixed headers (`z-index` / stacking-context bugs); reports exact clipping ancestor or header `z-index` and CSS `fixHint`.
 
 ### Part 2 — 8 Active Non-Computer-Use Adversarial & Domain Oracles *(ON by default on routes)*
 15. **`dead_interaction_noop`**: real hardware click produces zero DOM/AXTree change, zero network call, zero URL change, zero storage write, zero dialog, and zero clipboard/popup effect.
